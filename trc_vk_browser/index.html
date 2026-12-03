@@ -2,13 +2,12 @@
 <html lang="ru">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>TRC VK Messenger — 0.1.11.2</title>
-<script src="control.js?v=0.1.11.2" defer></script>
+<title>TRC VK Messenger</title>
+<script src="control.js?v=0.1.12" defer></script>
 <body>
   <main>
     <h1>TRC VK Messenger</h1>
-    <p id="release-version"><strong>Release 0.1.11.2 · TEST</strong></p>
-    <p>Панель v0.1.11.2 · Инспектор отправки и тестового сообщения</p>
+    <p>Панель v0.1.12 · Инспектор отправки и тестового сообщения</p>
     <p><a id="open-browser" href="vnc.html">Открыть Firefox</a></p>
     <button id="status" type="button">Проверить соединение с Firefox</button>
     <button id="diagnose" type="button">Диагностика элементов VK</button>
@@ -34,6 +33,15 @@
         <button type="submit">Ввести запрос в VK</button>
         <button type="submit" value="results">Прочитать результаты поиска</button></p>
     </form>
+    <p>Одноразовый тест в «Избранном»: вручную введите TRC VK TEST 002, убедитесь, что нет вложений, ответа, пересылки или редактирования. Не нажимайте отправку в Firefox.</p>
+    <button type="button" id="owner-test-preview">Проверить тест 002 (без отправки)</button>
+    <button type="button" id="owner-test-status">Статус теста 002 (без отправки)</button>
+    <section id="owner-test-confirmation" hidden>
+      <pre id="owner-test-details"></pre>
+      <label><input type="checkbox" id="owner-test-consent"> Подтверждаю точный текст, отсутствие вложений, ответа, пересылки и редактирования.</label>
+      <button type="button" id="owner-test-submit">Отправить один раз в «Избранное»</button>
+      <button type="button" id="owner-test-cancel">Отмена</button>
+    </section>
     <pre id="result" aria-live="polite"></pre>
   </main>
 </body>

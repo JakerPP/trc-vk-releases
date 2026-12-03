@@ -13,6 +13,10 @@ from urllib.parse import parse_qs, urlparse
 
 from vk_readonly import Bidi, execute, messenger_url, openable_url, inspect_send_button, inspect_sent_marker
 
+from vk_owner_test import OwnerTest, ACTIONS as OWNER_TEST_ACTIONS
+
+OWNER_TEST = OwnerTest()
+
 SOCKET = "/run/trc-vk/control.sock"
 COMMAND_PATH = "/control/command"
 MAX_BODY = 2048
@@ -147,6 +151,12 @@ def dispatch(request, bidi=Bidi):
     }
 
 
+def dispatch_owner(request, bidi=Bidi):
+    if isinstance(request, dict) and isinstance(request.get("action"), str) and request["action"] in OWNER_TEST_ACTIONS:
+        return OWNER_TEST.command(request, bidi)
+    return dispatch(request, bidi)
+
+
 class CommandHandler(BaseHTTPRequestHandler):
     def setup(self):
         self.request.settimeout(4)
@@ -215,7 +225,11 @@ if __name__ == "__main__":
             with lock:
                 return dispatch(request)
 
-        with ControlServer(SOCKET, sys.argv[1], command=serialized) as server:
+        def serialized_owner(request):
+            with lock:
+                return dispatch_owner(request)
+
+        with ControlServer(SOCKET, sys.argv[1], command=serialized_owner) as server:
             os.chmod(SOCKET, 0o660)
             bridge = None
             if "--enable-bridge" in sys.argv[2:]:

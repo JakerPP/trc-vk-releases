@@ -10,7 +10,15 @@ const result = document.getElementById('result');
 const form = document.getElementById('dialog');
 const buttons = document.querySelectorAll('button');
 
+let pendingTest = null;
+function clearTest() {
+  pendingTest = null;
+  document.getElementById("owner-test-confirmation").hidden = true;
+  document.getElementById("owner-test-consent").checked = false;
+}
+
 async function command(request) {
+  clearTest();
   result.textContent = 'Проверяю…';
   buttons.forEach(button => { button.disabled = true; });
   try {
@@ -21,7 +29,20 @@ async function command(request) {
       headers: { 'Content-Type': 'application/json', 'X-TRC-Control': '1' },
       body: JSON.stringify(request)
     });
-    result.textContent = JSON.stringify(await response.json(), null, 2);
+    const data = await response.json();
+    if (request.action === "owner_test_preview" && data.ok === true) {
+      const {confirmation, conversation, dialog_url, text} = data;
+      if (typeof confirmation !== "string" || conversation !== "Избранное" || text !== "TRC VK TEST 002" || dialog_url !== "https://vk.ru/im/convo/55747495?entrypoint=list_all") {
+        result.textContent = "Проверка тестового получателя не пройдена.";
+        return;
+      }
+      pendingTest = confirmation;
+      document.getElementById("owner-test-details").textContent = `${conversation}\n${dialog_url}\n${text}`;
+      document.getElementById("owner-test-confirmation").hidden = false;
+      result.textContent = "Проверено. Сообщение ещё не отправлено. Подтверждение действует 5 минут.";
+      return;
+    }
+    result.textContent = JSON.stringify(data, null, 2);
   } catch {
     result.textContent = 'Не удалось получить ответ от Home Assistant.';
   } finally {
@@ -69,4 +90,14 @@ document.getElementById('vk-search').addEventListener('submit', (event) => {
   event.preventDefault();
   const action = event.submitter?.value === 'results' ? 'read_vk_search_results' : 'prepare_vk_search';
   command({ action, query: new FormData(event.currentTarget).get('query').trim() });
+});
+
+document.getElementById("owner-test-preview").addEventListener("click", () => command({action:"owner_test_preview"}));
+document.getElementById("owner-test-status").addEventListener("click", () => command({action:"owner_test_status"}));
+
+document.getElementById("owner-test-cancel").addEventListener("click", () => { clearTest(); result.textContent = "Отменено. Сообщение не отправлено."; });
+document.getElementById("owner-test-submit").addEventListener("click", () => {
+  if (!pendingTest || !document.getElementById("owner-test-consent").checked) { result.textContent = "Сначала подтвердите условия теста."; return; }
+  const confirmation = pendingTest;
+  command({action:"owner_test_submit", confirmation});
 });
