@@ -1,0 +1,31 @@
+name: "TRC VK Messenger Browser"
+description: "Isolated VK browser and read-only controls via HA Ingress"
+version: "0.1.11"
+slug: trc_vk_browser
+arch:
+  - amd64
+startup: application
+boot: manual
+init: true
+ingress: true
+ingress_port: 8099
+panel_icon: mdi:message-text
+panel_title: VK Messenger
+panel_admin: true
+host_network: false
+hassio_api: false
+homeassistant_api: false
+map:
+  - type: app_config
+    read_only: false
+options:
+  bridge_enabled: false
+  bridge_navigation_enabled: false
+  bridge_search_enabled: false
+  control_user_id: ""
+schema:
+  bridge_enabled: bool
+  bridge_navigation_enabled: bool
+  bridge_search_enabled: bool
+  control_user_id: str?
+

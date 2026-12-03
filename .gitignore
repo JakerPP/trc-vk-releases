@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+*.zip
+*.log
+.env
+/data/
+/profile/
+/options.json
+*.key
+*.pem
