@@ -1,4 +1,4 @@
-# TRC VK Browser 0.1.12 — owner-local one-shot test candidate
+# TRC VK Browser 0.1.13 — owner-local one-shot test candidate
 
 This is a private, owner-specific integration candidate, **not installed or live-verified**. Do not distribute it as the portable package. It adds an authenticated Home Assistant Ingress route for a single exact test: `TRC VK TEST 002`, in the already selected Saved Messages conversation with exact URL `https://example.invalid/im/convo/OWNER_REDACTED`. It deliberately does not support arbitrary messages or other recipients. Existing machine bridge action allowlist and transport remain unchanged, and its dispatcher does not invoke the owner-only actions.
 
