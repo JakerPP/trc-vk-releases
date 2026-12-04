@@ -2,13 +2,13 @@
 <html lang="ru">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>TRC VK Messenger Demo — 0.1.23</title>
-<script src="control.js?v=0.1.23" defer></script>
+<title>TRC VK Messenger — 0.1.24 Demo</title>
+<script src="control.js?v=0.1.24" defer></script>
 <body>
   <main>
-    <h1>TRC VK Messenger Demo</h1>
-    <p id="release-version"><strong>Release 0.1.23 · DEMO</strong></p>
-    <p>Demo-обновление существующего приложения. Автоматическая загрузка и отправка VK пока недоступны.</p>
+    <h1>TRC VK Messenger</h1>
+    <p id="release-version"><strong>Release 0.1.24 · DEMO</strong></p>
+    <p>Панель v0.1.24 · Структурированное чтение и проверка отправки без отправки</p>
     <p><a id="open-browser" href="vnc.html">Открыть Firefox</a></p>
     <button id="status" type="button">Проверить соединение с Firefox</button>
     <button id="diagnose" type="button">Диагностика элементов VK</button>
@@ -24,7 +24,8 @@
       <button type="submit" value="open">Открыть диалог по адресу</button>
       <button type="submit" value="inspect">Проверить непрочитанное, редактор и медиа</button>
       <p><label>Области истории <input name="pages" type="number" min="1" max="4" value="3" required></label>
-        <button type="submit" value="history">Прочитать с прокруткой</button></p>
+        <button type="submit" value="history">Прочитать с прокруткой</button>
+        <button type="submit" value="structured">Прочитать сообщения с авторами и эмодзи</button></p>
       <p><label>Текст поиска <input name="query" maxlength="200" autocomplete="off"></label>
         <button type="submit" value="search">Искать в истории</button></p>
       <p><label>Текст черновика <input name="draft" maxlength="1000" autocomplete="off"></label>
@@ -32,6 +33,20 @@
         <button type="submit" value="inspect-send">Исследовать кнопку отправки (без отправки)</button>
         <button type="submit" value="inspect-receipt">Исследовать отправленное тестовое сообщение</button></p>
     </form>
+    <section aria-labelledby="text-preflight-title">
+      <h2 id="text-preflight-title">Проверка отправки текста (без отправки)</h2>
+      <p>Укажите точный открытый диалог и пути профилей VK, например /id… . Проверка только читает интерфейс; не вводит текст и не нажимает «Отправить».</p>
+      <form id="text-preflight">
+        <p><label>Операция <input name="operation_id" required minlength="16" maxlength="128" pattern="[A-Za-z0-9_-]{16,128}"></label></p>
+        <p><label>Диалог <input name="conversation" required maxlength="200"></label></p>
+        <p><label>Адрес диалога <input name="dialog_url" type="url" required maxlength="512"></label></p>
+        <p><label>Мой профиль <input name="owner_profile" required maxlength="101" autocomplete="off"></label></p>
+        <p><label>Профиль получателя <input name="recipient_profile" required maxlength="101" autocomplete="off"></label></p>
+        <p><label>Текст для проверки <input name="text" required maxlength="500" autocomplete="off"></label></p>
+        <p><label><input name="confirmed" type="checkbox" required> Подтверждаю выбранный аккаунт, получателя и текст для проверки.</label></p>
+        <button type="submit">Проверить условия отправки</button>
+      </form>
+    </section>
     <form id="vk-search">
       <p><label>Запрос для открытого поля VK <input name="query" required maxlength="200" autocomplete="off"></label>
         <button type="submit">Ввести запрос в VK</button>

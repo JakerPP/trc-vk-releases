@@ -1,3 +1,11 @@
+# 0.1.24 — Demo structured reading and text preflight
+
+- Owner-only structured visible history with bounded author labels, text and emoji; no full-history or delivery claim.
+- Read-only preflight verifies exact conversation, matching self/recipient profile links, draft, visible duplicate and attachment state. Profile selector behavior on real VK remains unverified.
+- Packaged Firefox ESR text rehearsal and permanent operation journal passed tests, including replay refusal and uncertain outcome. Prepared live adapter is not exposed as a send action.
+- Same existing trc_vk_browser app identity, options, permissions and profile path. No automatic live upload, retry or send. Backup before upgrade; separate trc_vk_demo unchanged.
+- Source 93541ed9b51f36a2521904449117eeaa7d19d4eb, successful CI 47344665045.
+
 # 0.1.23 — Demo update for existing repository app
 
 - Owner requested the same app identity instead of a separate Demo installation. Existing slug `trc_vk_browser` and app name/panel title retained, version 0.1.23; prior source preserved on `archive/stable-0.1.13.2`.
