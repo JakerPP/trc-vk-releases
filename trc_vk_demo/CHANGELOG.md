@@ -1,3 +1,10 @@
+# 0.1.23 — Demo attachment entry compatibility
+
+- Recognize message selection mode and refuse attachment actions while active.
+- Distinguish composer preflight failures; read the exact rendered inert header and editor wrapper only in the verified active attachment menu.
+- Real VK Chrome: closed editor, native menu, FilePicker confirmed. Direct isolated Firefox ESR CI passed; source candidate `6ed7cfb8454e8b22140e3b9e7b569cc71f235e47`.
+- No automatic live upload, retry or sending. Separate Demo slug, profile, defaults and stable app unchanged. Supervisor upgrade not yet verified.
+
 # 0.1.22 — separate Demo channel
 
 - Separate app identity, data and profile; stable package unchanged. Candidate closed-menu / picker / setFiles / retry rehearsal passed isolated Firefox ESR CI. No automatic live upload or send. First public demo; Supervisor installation and upgrade not yet verified.
