@@ -1,6 +1,6 @@
 name: "TRC VK Messenger Browser"
-description: "Isolated VK browser and read-only controls via HA Ingress"
-version: "0.1.13.2"
+description: "VK Messenger Demo 0.1.23; experimental in-place upgrade"
+version: "0.1.23"
 slug: trc_vk_browser
 arch:
   - amd64

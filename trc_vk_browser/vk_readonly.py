@@ -63,6 +63,87 @@ READ_SCRIPT = r'''(function(expected, marker = null, historyMode = null, query =
     const normalize = s => (s||'').trim().replace(/\s+/g,' ');
     if (Array.from(document.querySelectorAll('input[type=password],input[autocomplete=one-time-code]')).some(visible))
       return JSON.stringify({ok:false,error:'authentication_screen'});
+    if(historyMode==='visible_dialogs'){
+      const fail=error=>JSON.stringify({ok:false,error});
+      const panes=Array.from(document.querySelectorAll('.ConvoList')).filter(visible);
+      if(panes.length!==1) return fail('dialog_list_not_verified');
+      const pane=panes[0];
+      if(Array.from(pane.querySelectorAll('.ConvoList__searchHeader,.SearchTabs__tabPanel,.SearchConvoTab')).some(visible))
+        return fail('dialog_list_search_active');
+      if(Array.from(pane.querySelectorAll('input[type=search],input.vkuiSearch__nativeInput')).some(el=>visible(el)&&normalize(el.value)))
+        return fail('dialog_list_search_active');
+      const paneVisible=el=>{
+        if(!visible(el)||!pane.contains(el)) return false;
+        const rect=el.getBoundingClientRect();
+        let left=Math.max(0,rect.left),right=Math.min(innerWidth,rect.right);
+        let top=Math.max(0,rect.top),bottom=Math.min(innerHeight,rect.bottom);
+        for(let p=el.parentElement;p;p=p.parentElement){
+          const s=getComputedStyle(p), b=p.getBoundingClientRect();
+          if(['hidden','clip','scroll','auto'].includes(s.overflowX)){
+            left=Math.max(left,b.left+p.clientLeft);right=Math.min(right,b.left+p.clientLeft+p.clientWidth);
+          }
+          if(['hidden','clip','scroll','auto'].includes(s.overflowY)){
+            top=Math.max(top,b.top+p.clientTop);bottom=Math.min(bottom,b.top+p.clientTop+p.clientHeight);
+          }
+          if(right<=left||bottom<=top) return false;
+        }
+        return right>left&&bottom>top;
+      };
+      // Live class inventory confirms these class names, not the exact
+      // nesting or label semantics. Return candidates, never inferred URLs.
+      const actualRows=Array.from(pane.querySelectorAll('.ConvoListItem')).filter(el=>paneVisible(el)&&el.closest('.ConvoList')===pane&&!el.parentElement?.closest('.ConvoListItem')&&!el.closest('.ConvoMain,.ConvoHistory__content,.ConvoMain__composer'));
+      if(actualRows.length){
+        const candidates=[];
+        for(const row of actualRows.slice(0,250)){
+          const headings=Array.from(row.querySelectorAll('.ConvoListItem__heading')).filter(el=>paneVisible(el)&&el.closest('.ConvoListItem')===row);
+          if(headings.length!==1) continue;
+          const h=headings[0];
+          if(h.querySelector('.ConvoListItem__author,.ConvoListItem__message,.ConvoListItem__text,.ConvoListItem__date')) continue;
+          const name=normalize(h.innerText);
+          if(!name||name.length>200) continue;
+          const badges=Array.from(row.querySelectorAll('[aria-label]')).filter(el=>paneVisible(el)&&el.closest('.ConvoListItem')===row&&!el.closest('.ConvoListItem__heading,.ConvoListItem__author,.ConvoListItem__message,.ConvoListItem__text,.ConvoListItem__date'));
+          const counts=[];
+          for(const badge of badges){
+            const m=normalize(badge.getAttribute('aria-label')).match(/^(?:([1-9][0-9]{0,5}) (?:unread messages?|непрочитанн(?:ое сообщение|ых сообщений|ых сообщения))|(?:unread messages?|непрочитанные сообщения): ([1-9][0-9]{0,5}))$/i);
+            if(m) counts.push(Number(m[1]||m[2]));
+          }
+          candidates.push({conversation:name,dialog_url:null,unread:counts.length===1?'visible':counts.length>1?'ambiguous':'not_observed',unread_count:counts.length===1?counts[0]:null});
+          if(candidates.length===25) break;
+        }
+        if(!candidates.length) return fail('dialog_list_not_verified');
+        if(location.href!==initialURL) return fail('dialog_url_mismatch');
+        return JSON.stringify({ok:true,scope:'visible_dialog_row_candidates_only',dialogs:candidates,complete:false});
+      }
+      const links=Array.from(pane.querySelectorAll('a[href]')).filter(el=>paneVisible(el)&&el.closest('.ConvoList')===pane&&!el.closest('.ConvoMain,.ConvoHistory__content,.ConvoMain__composer'));
+      const rows=[], seen=new Set();
+      for(const link of links.slice(0,250)){
+        const titles=Array.from(link.querySelectorAll('.ConvoTitle__title,.ConvoTitle__author')).filter(paneVisible);
+        if(titles.length!==1) continue;
+        const name=normalize(titles[0].innerText);
+        if(!name||name.length>200) continue;
+        let dest;
+        try{dest=new URL(link.href);}catch{continue;}
+        if(dest.origin!==location.origin||dest.username||dest.password||dest.hash) continue;
+        const modern=/^\/im\/convo\/[0-9]{1,20}$/.test(dest.pathname)&&['','?entrypoint=list_all'].includes(dest.search);
+        const legacy=dest.pathname.replace(/\/$/,'')==='/im'&&/^\?(sel|peer)=(c|-)?[0-9]{1,20}$/.test(dest.search);
+        if(!modern&&!legacy) continue;
+        if(seen.has(dest.href)) return fail('dialog_list_not_verified');
+        seen.add(dest.href);
+        const badges=Array.from(link.querySelectorAll('[aria-label]')).filter(paneVisible);
+        const counts=[];
+        for(const badge of badges){
+          const label=normalize(badge.getAttribute('aria-label'));
+          const m=label.match(/^(?:([1-9][0-9]{0,5}) (?:unread messages?|непрочитанн(?:ое сообщение|ых сообщений|ых сообщения))|(?:unread messages?|непрочитанные сообщения): ([1-9][0-9]{0,5}))$/i);
+          if(m) counts.push(Number(m[1]||m[2]));
+        }
+        const unread=counts.length===1?'visible':counts.length>1?'ambiguous':'not_observed';
+        rows.push({conversation:name,dialog_url:dest.href,unread,unread_count:counts.length===1?counts[0]:null});
+        if(rows.length===25) break;
+      }
+      if(!rows.length) return fail('dialog_list_not_verified');
+      if(location.href!==initialURL) return fail('dialog_url_mismatch');
+      return JSON.stringify({ok:true,scope:'visible_dialog_links_only',dialogs:rows,complete:false});
+    }
     if(['search','search_state','search_results','search_candidates'].includes(historyMode)){
       const inputs=Array.from(document.querySelectorAll('.ConvoList .ConvoList__search .vkuiSearch__host input.vkuiSearch__nativeInput,.ConvoList .ConvoList__searchBar .vkuiSearch__host input.vkuiSearch__nativeInput'))
         .filter(el=>visible(el) && ['text','search'].includes(el.type) && !el.readOnly &&
@@ -342,42 +423,85 @@ READ_SCRIPT = r'''(function(expected, marker = null, historyMode = null, query =
 
 
 class Bidi:
-    def __init__(self):
+    """Single-use, bounded, direct Firefox session; no automatic reconnect.
+
+    Ordinary commands retain the original 16-second deadline. A trusted
+    internal caller may explicitly request a longer budget (max 120s).
+    """
+    def __init__(self, *, budget=16):
+        if type(budget) is not int or not 1 <= budget <= 120:
+            raise ValueError('invalid_bidi_budget')
         self.ws = None
         self.n = 0
         self.deadline = None
+        self.budget = budget
+        self.used = False
+        self.ended = False
+
     def __enter__(self):
+        if self.used:
+            raise RuntimeError('bidi_session_already_used')
+        self.used = True
         import websocket  # Debian python3-websocket or websocket-client
-        self.deadline = time.monotonic() + 16
-        self.ws = websocket.create_connection(ENDPOINT, timeout=4, suppress_origin=True)
+        self.deadline = time.monotonic() + self.budget
+        self.ws = websocket.create_connection(ENDPOINT, timeout=min(4, self.budget), suppress_origin=True)
         try:
             self.call('session.new', {'capabilities': {}})
         except Exception:
-            self.ws.close()
+            self.close()
             raise
         return self
+
+    def close(self):
+        ws, self.ws = self.ws, None
+        if ws is not None:
+            try:
+                ws.close(timeout=1)
+            except Exception:
+                pass
+
     def __exit__(self, *_):
-        try:
-            self.call('session.end', {})
-        except Exception:
-            pass
-        finally:
-            self.ws.close()
+        if self.ws is not None and not self.ended:
+            try:
+                self.call('session.end', {})
+            except Exception:
+                pass
+        self.close()
+
     def call(self, method, params):
-        self.set_timeout()
-        self.n += 1
-        self.ws.send(json.dumps({'id': self.n, 'method': method, 'params': params}))
-        for _ in range(30):
+        if self.ended:
+            raise RuntimeError('bidi_session_ended')
+        try:
             self.set_timeout()
-            r = json.loads(self.ws.recv())
-            if r.get('id') != self.n:
-                continue
-            if r.get('type') != 'success':
-                raise RuntimeError('bidi_operation_failed')
-            return r.get('result', {})
-        raise RuntimeError('bidi_response_missing')
+            self.n += 1
+            self.ws.send(json.dumps({'id': self.n, 'method': method, 'params': params}))
+            for _ in range(100):
+                self.set_timeout()
+                raw = self.ws.recv()
+                if not isinstance(raw, str) or len(raw) > 4000000:
+                    raise RuntimeError('invalid_bidi_response')
+                r = json.loads(raw)
+                if not isinstance(r, dict):
+                    raise RuntimeError('invalid_bidi_response')
+                if r.get('type') == 'event':
+                    continue
+                if r.get('id') != self.n:
+                    raise RuntimeError('bidi_response_id_mismatch')
+                if r.get('type') != 'success' or not isinstance(r.get('result'), dict):
+                    raise RuntimeError('bidi_operation_failed')
+                if method == 'session.end':
+                    self.ended = True
+                return r['result']
+            raise RuntimeError('bidi_response_missing')
+        except Exception:
+            # Once a command has failed, no later commands (including cleanup
+            # mutations) are issued on this connection. Never reconnect.
+            self.close()
+            raise
 
     def set_timeout(self):
+        if self.ws is None or self.deadline is None:
+            raise RuntimeError('bidi_session_closed')
         remaining = self.deadline - time.monotonic()
         if remaining <= 0:
             raise TimeoutError('bidi_deadline')
@@ -658,7 +782,7 @@ def execute(client, request, *, expected_url=None, marker=None, history_pages=No
         return {'ok': False, 'error': 'invalid_request'}
     action = request.get('action')
     if action not in ('status', 'diagnose_ui', 'read_visible_dialog', 'inspect_dialog', 'prepare_vk_search',
-                      'current_dialog', 'read_vk_search_results', 'read_vk_search_candidates', 'prepare_draft'):
+                      'current_dialog', 'read_vk_search_results', 'read_vk_search_candidates', 'prepare_draft', 'list_visible_dialogs'):
         return {'ok': False, 'error': 'unsupported_action'}
     allowed = {'action'}
     if action in ('read_visible_dialog', 'inspect_dialog', 'prepare_draft'):
@@ -704,11 +828,13 @@ def execute(client, request, *, expected_url=None, marker=None, history_pages=No
     context = matches[0]['context']
     if action == 'diagnose_ui':
         return diagnose_ui(client, context, matches[0]['url'])
+    if action == 'list_visible_dialogs':
+        expected_url = matches[0]['url']
     if action in ('prepare_vk_search', 'read_vk_search_results', 'read_vk_search_candidates'):
         expected_url = matches[0]['url']
     if action == 'current_dialog':
         expected_url = matches[0]['url']
-        if not legacy_openable_url(expected_url):
+        if not openable_url(expected_url):
             return {'ok': False, 'error': 'dialog_url_not_verified'}
     if open_dialog and matches[0]['url'] != expected_url:
         navigation = client.call('browsingContext.navigate', {
@@ -730,6 +856,8 @@ def execute(client, request, *, expected_url=None, marker=None, history_pages=No
         result = client.call('script.evaluate', {'expression': expression, 'target': {'context': context}, 'awaitPromise': False, 'resultOwnership': 'none'})
         return decode_read_result(result, label, marker=marker, expected_url=expected_url, mode=mode)
 
+    if action == 'list_visible_dialogs':
+        return evaluate('visible_dialogs')
     if action == 'inspect_dialog':
         return evaluate('inspect')
     if action == 'current_dialog':
@@ -797,6 +925,7 @@ def decode_read_result(result, label, *, marker, expected_url, mode):
             'conversation_not_verified', 'not_messenger', 'dialog_url_mismatch', 'message_scan_limit',
             'search_field_not_verified', 'search_query_not_verified', 'search_results_not_verified',
             'composer_not_verified', 'composing_draft_exists', 'draft_outcome_unverified',
+            'dialog_list_not_verified', 'dialog_list_search_active',
         ):
             result = {'ok': False, 'error': error}
             if error in ('message_region_not_verified', 'conversation_not_verified') and marker is not None and expected_url is not None:
@@ -811,6 +940,30 @@ def decode_read_result(result, label, *, marker, expected_url, mode):
                     result['structure'] = structure
             return result
         return {'ok': False, 'error': 'invalid_ui_result'}
+    if mode == 'visible_dialogs':
+        rows = output.get('dialogs')
+        if (set(output) != {'ok', 'scope', 'dialogs', 'complete'}
+                or output.get('scope') not in ('visible_dialog_links_only', 'visible_dialog_row_candidates_only')
+                or output.get('complete') is not False
+                or not isinstance(rows, list) or not 1 <= len(rows) <= 25):
+            return {'ok': False, 'error': 'invalid_ui_result'}
+        seen = set()
+        candidate_mode = output['scope'] == 'visible_dialog_row_candidates_only'
+        for row in rows:
+            if not isinstance(row, dict) or set(row) != {'conversation', 'dialog_url', 'unread', 'unread_count'}:
+                return {'ok': False, 'error': 'invalid_ui_result'}
+            name, url, unread, count = (row[k] for k in ('conversation', 'dialog_url', 'unread', 'unread_count'))
+            if (not isinstance(name, str) or not name.strip() or len(name) > 200
+                    or any(ord(c)<32 for c in name)
+                    or (candidate_mode and url is not None)
+                    or (not candidate_mode and (not openable_url(url) or urlparse(url).netloc != urlparse(expected_url).netloc or url in seen))
+                    or unread not in ('visible', 'ambiguous', 'not_observed')
+                    or (unread == 'visible' and (type(count) is not int or not 1 <= count <= 999999))
+                    or (unread != 'visible' and count is not None)):
+                return {'ok': False, 'error': 'invalid_ui_result'}
+            if not candidate_mode:
+                seen.add(url)
+        return output
     if mode in ('search', 'search_state'):
         if (set(output) == {'ok', 'scope', 'query_set'} and output.get('scope') == 'vk_search_field_only'
                 and output.get('query_set') is True):
@@ -852,7 +1005,7 @@ def decode_read_result(result, label, *, marker, expected_url, mode):
         name = output.get('conversation')
         if (set(output) != {'ok', 'scope', 'conversation'} or output.get('scope') != 'verified_dialog_identity'
                 or not isinstance(name, str) or not name or len(name)>200 or any(ord(c)<32 for c in name)
-                or not legacy_openable_url(expected_url)):
+                or not openable_url(expected_url)):
             return {'ok': False, 'error': 'invalid_ui_result'}
         return {'ok': True, 'conversation': name, 'dialog_url': expected_url, 'scope': output['scope']}
     if mode == 'prepare_draft':

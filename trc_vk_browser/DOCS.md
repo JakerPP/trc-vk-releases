@@ -1,3 +1,5 @@
-# Configuration
+# Demo upgrade of the existing repository app
 
-Keep Protection Mode enabled. Use Home Assistant Ingress to open the isolated Firefox browser. Authenticate to VK yourself. Configure the local Home Assistant control user only if needed. Bridge features default to disabled; enable only the specifically required capabilities for your own installation. Never upload profiles, session data or credentials. No send functionality is included in this baseline. See the root README before any installation or migration.
+Keep the existing `trc_vk_browser` app installed. Back it up with data before updating. Refresh the Supervisor app catalog, then update the existing repository app to 0.1.23. The local app identity `local_trc_vk_browser` is separate and will not receive this repository update. Do not remove local apps or transfer profiles without an explicit migration plan.
+
+Profile `/data/browser/profile`, app config mapping, option schema, Ingress, architecture and privilege defaults match 0.1.13.2. Actual profile persistence, legacy journal lookup and migration are unverified on HA. Keep Protection Mode enabled. Do not expose credentials or change bridge permissions. Existing experimental send controls are retired; only status lookup of an existing legacy record is supported. Native VK can be used manually. Document preparation is local and limited to 5 MiB TXT/PDF; automated live upload, retry and send remain disabled.

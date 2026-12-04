@@ -1,5 +1,67 @@
 'use strict';
 
+function readingSummary(action, data) {
+  const supported = ['status','check_marker','read_visible_dialog','read_history','search_history','current_dialog','inspect_sent_marker','inspect_dialog','read_vk_search_results','read_vk_search_candidates','list_visible_dialogs','owner_test_status','inspect_attachment','document_job_status','document_job_cancel'];
+  if (!supported.includes(action)) return '';
+  if (!data || typeof data !== 'object' || data.ok !== true) return 'Проверка не подтверждена. Подробности в JSON ниже.';
+  if (action === 'document_job_status' || action === 'document_job_cancel') {
+    if (data.scope !== 'owner_document_job_metadata_only' || data.send_authorized !== false || data.automatic_replay_allowed !== false) return 'Статус операции не подтверждён.';
+    if (data.state === 'running') return 'Операция выполняется. Отправка сообщения не разрешена.';
+    if (data.state === 'cancel_requested') return 'Запрошена отмена. Уже начатое действие может завершиться; дождитесь итогового статуса.';
+    if (data.state === 'uncertain') return 'Результат операции не подтверждён. Автоматическое возобновление запрещено.';
+    const r=data.result;
+    if (data.state !== 'finished' || !r || !Number.isInteger(r.attempts) || r.attempts < 0 || r.attempts > 3 || r.send_authorized !== false || r.delivery_confirmed !== false || r.automatic_replay_allowed !== false) return 'Статус операции не подтверждён.';
+    const states={ui_ready:'Вложение было готово по интерфейсу.',cancelled:'Дальнейшие попытки остановлены.',uncertain:'Результат неизвестен.',unverified:'Состояние не подтверждено.',browser_busy:'Браузер был занят.',retry_limit:'Лимит попыток исчерпан.',loading:'Загрузка ещё выполнялась.',loading_timeout:'Время ожидания истекло.',selection_timeout:'Выбор файла не подтверждён.',previous_plan_reserved:'Повторный запуск заблокирован.',not_authorized:'Нет разрешения.',unsafe_storage:'Хранилище не подтверждено.',unsafe_lock:'Блокировка не подтверждена.'};
+    if (!Object.hasOwn(states,r.state)) return 'Статус операции не подтверждён.';
+    return states[r.state] + ' Попыток Retry: ' + r.attempts + '. Это сохранённый результат, не текущее состояние VK; доставка не подтверждена.';
+  }
+  if (action === 'inspect_attachment') {
+    if (data.scope !== 'live_attachment_preview_only' || data.send_authorized !== false || data.upload_integrity_verified !== false || data.delivery_confirmed !== false) return 'Состояние вложения не подтверждено.';
+    const messages = {absent:'Вложение отсутствует.',loading:'Загрузка продолжается.',failed:'VK показывает ошибку загрузки.',ui_ready:'Интерфейс показывает готовность вложения.',unverified:'Состояние неоднозначно.'};
+    return (messages[data.state] || 'Состояние вложения не подтверждено.') + ' Отправка не выполнялась; целостность на сервере не подтверждена.';
+  }
+  if (action === 'owner_test_status') return data.scope === 'legacy_single_journal_record_only' && data.automatic_retry_allowed === false && data.delivery_confirmed === false ? 'Сохранённый статус предыдущей операции. Доставка не подтверждена. Повтор запрещён.' : 'Запись журнала не подтверждена.';
+  if (action === 'status') {
+    const valid = Number.isInteger(data.messenger_tabs) && data.messenger_tabs >= 0;
+    const tabs = valid ? data.messenger_tabs : null;
+    const login = data.login_verified === true ? 'Авторизация подтверждена проверкой.' : 'Авторизация не подтверждена проверкой.';
+    return 'Ответ Firefox получен. Вкладки VK: ' + (tabs === null ? 'неизвестно' : tabs) + '. ' +
+      (tabs === 0 ? 'Откройте VK в Firefox. ' : tabs > 1 ? 'Для проверки нужен один открытый диалог VK. ' : '') + login;
+  }
+  if (action === 'list_visible_dialogs') {
+    if (!['visible_dialog_links_only','visible_dialog_row_candidates_only'].includes(data.scope) || data.complete !== false || !Array.isArray(data.dialogs) || !data.dialogs.every(row => row && ['visible','ambiguous','not_observed'].includes(row.unread))) return 'Список диалогов не подтверждён.';
+    const unread = data.dialogs.filter(row => row.unread === 'visible').length;
+    return (data.scope === 'visible_dialog_row_candidates_only' ? 'Видимых строк-кандидатов (адреса не подтверждены): ' : 'Видимых проверенных ссылок: ') + data.dialogs.length + '. С явным признаком непрочитанного: ' + unread + '. Остальные не подтверждены. Это не полный список VK.';
+  }
+  if (action === 'current_dialog') return data.scope === 'verified_dialog_identity' && typeof data.conversation === 'string' && data.conversation.trim() ? 'Открытый диалог определён. Название в JSON ниже.' : 'Диалог не подтверждён.';
+  if (action === 'inspect_sent_marker') return data.scope === 'owner_test_message_structure_only' && data.marker_unique === true ? 'Структура уникального видимого сообщения обнаружена. Принадлежность операции и доставка не подтверждены.' : 'Структура сообщения не подтверждена.';
+  if (action === 'inspect_dialog') {
+    if (data.scope !== 'verified_dialog_ui_only' || !['visible','ambiguous','not_observed'].includes(data.unread)) return 'Признаки непрочитанных сообщений не подтверждены.';
+    const count = Number.isInteger(data.unread_count) && data.unread_count > 0 ? data.unread_count : null;
+    if (data.unread === 'visible') return 'Видимый признак непрочитанных сообщений найден. ' + (count === null ? 'Количество не подтверждено.' : 'Отображаемое количество: ' + count + '.') + ' Это не общий счётчик VK.';
+    return data.unread === 'ambiguous' ? 'Признак непрочитанных сообщений неоднозначен.' : 'В видимой области признак непрочитанных сообщений не обнаружен; это не означает, что их нет.';
+  }
+  if (action === 'read_vk_search_candidates' || action === 'read_vk_search_results') {
+    const candidates = action === 'read_vk_search_candidates';
+    const items = candidates ? data.candidates : data.matches;
+    if (data.scope !== (candidates ? 'visible_vk_local_search_candidates' : 'visible_vk_search_dialog_links') || !Array.isArray(items) || !items.every(x => x && typeof x.conversation === 'string' && x.conversation.trim() && (candidates || typeof x.dialog_url === 'string'))) return 'Результаты поиска не подтверждены.';
+    return (candidates ? 'Видимых кандидатов поиска: ' : 'Проверенных видимых ссылок на диалоги: ') + items.length + '. ' + (candidates ? 'Адреса диалогов не определены. ' : '') + 'Это не полный список диалогов.';
+  }
+  if (action === 'check_marker') {
+    if (data.scope !== 'visible_message_log_only') return 'Область чтения не подтверждена.';
+    if (data.marker_present === true) return 'Контрольный текст найден в видимой истории. Это результат чтения, а не подтверждение доставки или конкретной операции.';
+    if (data.marker_present === false) return 'Контрольный текст не найден в видимой истории. Полная история не проверена.';
+    return 'Наличие контрольного текста не подтверждено.';
+  }
+  if (action === 'read_visible_dialog') return data.scope === 'visible_message_log_only' && typeof data.visible_text === 'string' ? 'Прочитана видимая часть диалога. Полная история не проверена.' : 'Область чтения не подтверждена.';
+  if (data.scope !== 'scrolled_visible_message_log_only') return 'Область чтения не подтверждена.';
+  if (action === 'read_history' && Array.isArray(data.pages) && data.pages.every(p => typeof p === 'string')) return 'Прочитано областей истории: ' + data.pages.length + '. Полная история не гарантирована.';
+  if (action === 'search_history' && Array.isArray(data.matches) && Number.isInteger(data.pages_scanned) && data.pages_scanned >= 0) return 'Совпадений в прочитанных областях: ' + data.matches.length + '. Областей проверено: ' + data.pages_scanned + '. Полная история не проверена.';
+  return 'Формат результата чтения не подтверждён.';
+}
+
+if (typeof module !== 'undefined' && module.exports) module.exports = {readingSummary};
+if (typeof window !== 'undefined' && typeof document !== 'undefined') {
 const page = new URL('.', window.location.href);
 const vnc = new URL('vnc.html', page);
 vnc.search = new URLSearchParams({
@@ -8,17 +70,16 @@ vnc.search = new URLSearchParams({
 document.getElementById('open-browser').href = vnc.href;
 const result = document.getElementById('result');
 const form = document.getElementById('dialog');
+const summary = document.getElementById('reading-summary');
 const buttons = document.querySelectorAll('button');
+let intakeReceipt=null;
+let intakeBusy=false;
+const discardDocument=document.getElementById('discard-document');
+const intakeStatus=document.getElementById('document-intake-status');
 
-let pendingTest = null;
-function clearTest() {
-  pendingTest = null;
-  document.getElementById("owner-test-confirmation").hidden = true;
-  document.getElementById("owner-test-consent").checked = false;
-}
 
 async function command(request) {
-  clearTest();
+  summary.textContent = '';
   result.textContent = 'Проверяю…';
   buttons.forEach(button => { button.disabled = true; });
   try {
@@ -30,27 +91,73 @@ async function command(request) {
       body: JSON.stringify(request)
     });
     const data = await response.json();
-    if (request.action === "owner_test_preview" && data.ok === true) {
-      const {confirmation, conversation, dialog_url, text} = data;
-      if (typeof confirmation !== "string" || conversation !== "Избранное" || text !== "TRC VK TEST 002" || dialog_url !== "https://vk.ru/im/convo/55747495?entrypoint=list_all") {
-        result.textContent = "Проверка тестового получателя не пройдена.";
-        return;
-      }
-      pendingTest = confirmation;
-      document.getElementById("owner-test-details").textContent = `${conversation}\n${dialog_url}\n${text}`;
-      document.getElementById("owner-test-confirmation").hidden = false;
-      result.textContent = "Проверено. Сообщение ещё не отправлено. Подтверждение действует 5 минут.";
-      return;
-    }
     result.textContent = JSON.stringify(data, null, 2);
+    summary.textContent = response.ok ? readingSummary(request.action, data) : 'Home Assistant вернул HTTP ' + response.status + '. Проверка не подтверждена.';
   } catch {
     result.textContent = 'Не удалось получить ответ от Home Assistant.';
   } finally {
     buttons.forEach(button => { button.disabled = false; });
+    discardDocument.disabled=!intakeReceipt||intakeBusy;
   }
 }
 
+
+async function intakeRequest(request) {
+  const response=await fetch(new URL('control/document',page),{
+    method:'POST',credentials:'same-origin',cache:'no-store',
+    headers:{'Content-Type':'application/json','X-TRC-Control':'1'},body:JSON.stringify(request)
+  });
+  if(!response.ok)throw Error('intake_http');
+  return response.json();
+}
+document.getElementById('document-intake').addEventListener('submit',async event=>{
+  event.preventDefault();
+  if(intakeBusy||intakeReceipt)return;
+  const f=new FormData(event.currentTarget),file=f.get('document');
+  const conversation=f.get('conversation').trim(),dialog_url=f.get('dialog_url').trim();
+  if(!f.get('confirmed')||!file||!file.size||file.size>5*1024*1024||!crypto.subtle){
+    intakeStatus.textContent='Нужен подтверждённый файл до 5 MiB и защищённый контекст HTTPS для SHA-256.';return;
+  }
+  if(!/^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$/.test(file.name)||file.name.includes('..')||!/\.(pdf|txt)$/.test(file.name)||!/^https:\/\/(?:vk\.ru|vk\.com)\/im\/convo\/[0-9]{1,20}$/.test(dialog_url)){
+    intakeStatus.textContent='Проверьте имя файла и точный адрес диалога.';return;
+  }
+  if(!window.confirm('Проверить в HA файл '+file.name+' ('+file.size+' байт), диалог '+conversation+'? В VK файл не передаётся.'))return;
+  intakeBusy=true;buttons.forEach(button=>{button.disabled=true;});
+  try{
+    const bytes=new Uint8Array(await file.arrayBuffer());
+    const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),x=>x.toString(16).padStart(2,'0')).join('');
+    let binary='';
+    for(let offset=0;offset<bytes.length;offset+=16384)binary+=String.fromCharCode(...bytes.subarray(offset,offset+16384));
+    const data=await intakeRequest({action:'prepare_document',conversation,dialog_url,filename:file.name,size:file.size,sha256:digest,base64:btoa(binary),confirmed:true});
+    if(data.ok!==true||data.scope!=='owner_local_document_intake_only'||data.state!=='prepared'||data.sha256!==digest||data.size!==file.size||data.send_authorized!==false||data.vk_upload_authorized!==false||typeof data.receipt!=='string'||!/^[0-9a-f]{32}$/.test(data.receipt))throw Error('intake_unverified');
+    intakeReceipt=data.receipt;
+    intakeStatus.textContent='Файл проверен в HA. VK не получил файл. Срок подготовки — 120 секунд.';
+    const bound=intakeReceipt;
+    window.setTimeout(()=>{if(intakeReceipt===bound){intakeReceipt=null;discardDocument.disabled=true;intakeStatus.textContent='Срок подготовки истёк.';}},120000);
+  }catch{intakeStatus.textContent='Подготовка не подтверждена. Не повторяйте автоматически; возможная подготовка истечёт через 120 секунд.';}
+  finally{intakeBusy=false;buttons.forEach(button=>{button.disabled=false;});discardDocument.disabled=!intakeReceipt;}
+});
+discardDocument.addEventListener('click',async()=>{
+  if(intakeBusy||!intakeReceipt)return;
+  intakeBusy=true;buttons.forEach(button=>{button.disabled=true;});
+  try{
+    const data=await intakeRequest({action:'discard_document',receipt:intakeReceipt});
+    if(data.ok!==true||data.state!=='discarded'||data.send_authorized!==false||data.vk_upload_authorized!==false)throw Error('discard_unverified');
+    intakeReceipt=null;intakeStatus.textContent='Подготовка отменена.';
+  }catch{intakeStatus.textContent='Отмена не подтверждена. Подготовка автоматически истечёт.';}
+  finally{intakeBusy=false;buttons.forEach(button=>{button.disabled=false;});discardDocument.disabled=!intakeReceipt;}
+});
+
 document.getElementById('status').addEventListener('click', () => command({ action: 'status' }));
+document.getElementById('list-dialogs').addEventListener('click', () => command({action:'list_visible_dialogs'}));
+document.getElementById('legacy-status').addEventListener('click', () => command({action:'owner_test_status'}));
+document.getElementById('document-job').addEventListener('submit', event => {
+  event.preventDefault();
+  const operation_id=new FormData(event.currentTarget).get('operation_id').trim();
+  if (!/^[A-Za-z0-9_-]{16,128}$/.test(operation_id)) return;
+  const action=event.submitter?.value==='cancel'?'document_job_cancel':'document_job_status';
+  command({action,operation_id});
+});
 document.getElementById('diagnose').addEventListener('click', () => command({ action: 'diagnose_ui' }));
 document.getElementById('current-dialog').addEventListener('click', () => command({ action: 'current_dialog' }));
 form.addEventListener('submit', (event) => {
@@ -67,6 +174,9 @@ form.addEventListener('submit', (event) => {
     request.action = 'open_dialog';
   } else if (action === 'inspect') {
     request.action = 'inspect_dialog';
+  } else if (action === 'attachment') {
+    request.action = 'inspect_attachment';
+    request.filename = fields.get('filename').trim();
   } else if (action === 'inspect-receipt') {
     request.action = 'inspect_sent_marker';
     request.text = fields.get('draft');
@@ -88,16 +198,9 @@ form.addEventListener('submit', (event) => {
 
 document.getElementById('vk-search').addEventListener('submit', (event) => {
   event.preventDefault();
-  const action = event.submitter?.value === 'results' ? 'read_vk_search_results' : 'prepare_vk_search';
+  const choice = event.submitter?.value;
+  const action = choice === 'results' ? 'read_vk_search_results' : choice === 'candidates' ? 'read_vk_search_candidates' : 'prepare_vk_search';
   command({ action, query: new FormData(event.currentTarget).get('query').trim() });
 });
 
-document.getElementById("owner-test-preview").addEventListener("click", () => command({action:"owner_test_preview"}));
-document.getElementById("owner-test-status").addEventListener("click", () => command({action:"owner_test_status"}));
-
-document.getElementById("owner-test-cancel").addEventListener("click", () => { clearTest(); result.textContent = "Отменено. Сообщение не отправлено."; });
-document.getElementById("owner-test-submit").addEventListener("click", () => {
-  if (!pendingTest || !document.getElementById("owner-test-consent").checked) { result.textContent = "Сначала подтвердите условия теста."; return; }
-  const confirmation = pendingTest;
-  command({action:"owner_test_submit", confirmation});
-});
+}

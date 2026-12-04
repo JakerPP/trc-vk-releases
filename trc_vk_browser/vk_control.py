@@ -12,13 +12,15 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from vk_readonly import Bidi, execute, messenger_url, openable_url, inspect_send_button, inspect_sent_marker
-
-from vk_owner_test import OwnerTest, ACTIONS as OWNER_TEST_ACTIONS
-
-OWNER_TEST = OwnerTest()
+from browser_gate import BrowserGate
+from document_intake import DocumentIntake, MAX_INTAKE_BODY
+from recovery_owner import OwnerRecoveryCommands, ACTIONS as DOCUMENT_JOB_ACTIONS
+from attachment_preview import inspect_attachment
+from legacy_test_status import ACTIONS as LEGACY_ACTIONS, dispatch as legacy_dispatch
 
 SOCKET = "/run/trc-vk/control.sock"
 COMMAND_PATH = "/control/command"
+INTAKE_PATH = "/control/document"
 MAX_BODY = 2048
 USER_ID = re.compile(r"[0-9a-f]{32}")
 
@@ -79,7 +81,7 @@ def dispatch(request, bidi=Bidi):
                 return (inspect_send_button if action == "inspect_send_button" else inspect_sent_marker)(client, request)
         except Exception:
             return {"ok": False, "error": "browser_unavailable"}
-    if action in ("status", "diagnose_ui", "current_dialog"):
+    if action in ("status", "diagnose_ui", "current_dialog", "list_visible_dialogs"):
         fields = {"action"}
     elif action in ("read_visible_dialog", "open_dialog", "inspect_dialog"):
         fields = {"action", "conversation", "dialog_url"}
@@ -101,7 +103,7 @@ def dispatch(request, bidi=Bidi):
     marker = None
     history_pages = None
     query = None
-    if action not in ("status", "diagnose_ui", "prepare_vk_search", "read_vk_search_results", "read_vk_search_candidates", "current_dialog"):
+    if action not in ("status", "diagnose_ui", "prepare_vk_search", "read_vk_search_results", "read_vk_search_candidates", "current_dialog", "list_visible_dialogs"):
         if not dialog_url(request["dialog_url"]):
             return {"ok": False, "error": "dialog_url_required"}
         if action == "open_dialog" and not openable_url(request["dialog_url"]):
@@ -152,9 +154,23 @@ def dispatch(request, bidi=Bidi):
 
 
 def dispatch_owner(request, bidi=Bidi):
-    if isinstance(request, dict) and isinstance(request.get("action"), str) and request["action"] in OWNER_TEST_ACTIONS:
-        return OWNER_TEST.command(request, bidi)
+    if isinstance(request, dict) and request.get('action') == 'inspect_attachment':
+        try:
+            with bidi() as client:
+                return inspect_attachment(client, request)
+        except Exception:
+            return {"ok": False, "error": "browser_unavailable", "send_authorized": False}
+    if isinstance(request, dict) and isinstance(request.get('action'), str) and request['action'] in LEGACY_ACTIONS:
+        return legacy_dispatch(request)
     return dispatch(request, bidi)
+
+
+def route_owner_command(gate, recovery_commands, request):
+    # Called only behind the configured-owner Ingress header validation.
+    # Metadata status/cancel must not contend for the browser session.
+    if isinstance(request, dict) and isinstance(request.get('action'), str) and request['action'] in DOCUMENT_JOB_ACTIONS:
+        return recovery_commands.dispatch(request)
+    return gate.dispatch(dispatch_owner, request)
 
 
 class CommandHandler(BaseHTTPRequestHandler):
@@ -176,23 +192,30 @@ class CommandHandler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_POST(self):
-        if self.path != COMMAND_PATH:
+        if self.path not in (COMMAND_PATH, INTAKE_PATH):
             return self.respond(404, {"ok": False, "error": "unknown_path"})
         user = self.headers.get("X-Remote-User-Id", "")
         if not USER_ID.fullmatch(user) or not hmac.compare_digest(user, self.server.control_user):
             return self.respond(403, {"ok": False, "error": "user_not_authorized"})
         if self.headers.get("X-TRC-Control") != "1" or self.headers.get("Content-Type") != "application/json":
             return self.respond(415, {"ok": False, "error": "json_command_required"})
+        if self.headers.get("Transfer-Encoding") or len(self.headers.get_all("Content-Length",[])) != 1:
+            return self.respond(400, {"ok": False, "error": "invalid_request_size"})
+        limit=MAX_INTAKE_BODY if self.path == INTAKE_PATH else MAX_BODY
         length_header = self.headers.get("Content-Length", "")
-        if not length_header.isascii() or not length_header.isdecimal() or len(length_header) > 4:
+        if not length_header.isascii() or not length_header.isdecimal() or len(length_header) > len(str(limit)):
             return self.respond(400, {"ok": False, "error": "invalid_request_size"})
         length = int(length_header)
-        if not 0 < length <= MAX_BODY:
+        if not 0 < length <= limit:
             return self.respond(413, {"ok": False, "error": "invalid_request_size"})
         try:
-            body = json.loads(self.rfile.read(length).decode("utf-8"))
+            raw=self.rfile.read(length)
+            if len(raw)!=length:raise ValueError("incomplete_body")
+            body = json.loads(raw.decode("utf-8"))
         except (OSError, ValueError):
             return self.respond(400, {"ok": False, "error": "invalid_json"})
+        if self.path == INTAKE_PATH:
+            return self.respond(200, self.server.intake.dispatch(body))
         self.respond(200, self.server.command(body))
 
 
@@ -200,7 +223,12 @@ class ControlServer(socketserver.UnixStreamServer):
     def __init__(self, path, user, command=dispatch):
         self.control_user = user
         self.command = command
+        self.intake = DocumentIntake()
         super().__init__(path, CommandHandler)
+
+    def server_close(self):
+        self.intake.close()
+        super().server_close()
 
     def handle_error(self, request, client_address):
         # A client may close the connection before receiving the response.
@@ -219,15 +247,14 @@ if __name__ == "__main__":
         print("true" if search_enabled() else "false")
     elif len(sys.argv) in (2, 3, 4, 5) and USER_ID.fullmatch(sys.argv[1]) and sys.argv[2:] in ([], ["--enable-bridge"], ["--enable-bridge", "--enable-navigation"], ["--enable-bridge", "--enable-navigation", "--enable-search"]):
         os.umask(0o077)
-        lock = threading.Lock()
+        browser_gate = BrowserGate()
+        recovery_commands = OwnerRecoveryCommands(sys.argv[1])
 
         def serialized(request):
-            with lock:
-                return dispatch(request)
+            return browser_gate.dispatch(dispatch, request)
 
         def serialized_owner(request):
-            with lock:
-                return dispatch_owner(request)
+            return route_owner_command(browser_gate, recovery_commands, request)
 
         with ControlServer(SOCKET, sys.argv[1], command=serialized_owner) as server:
             os.chmod(SOCKET, 0o660)

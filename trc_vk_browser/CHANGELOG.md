@@ -1,3 +1,56 @@
+# 0.1.23 — Demo update for existing repository app
+
+- Owner requested the same app identity instead of a separate Demo installation. Existing slug `trc_vk_browser` and app name/panel title retained, version 0.1.23; prior source preserved on `archive/stable-0.1.13.2`.
+- Identical executable source to the separately published Demo 0.1.23, tested candidate 6ed7cfb8454e8b22140e3b9e7b569cc71f235e47. Automatic live upload, retry and send remain disabled; old experimental sender retired.
+- Existing configuration schema and profile path unchanged. Backup app data before upgrading; actual HA migration, retention and auto-update unverified. Separate `trc_vk_demo` remains available and unchanged.
+
+# 0.1.23 — Demo attachment entry compatibility
+
+- Recognize message selection mode and refuse attachment actions while active.
+- Distinguish composer preflight failures; read the exact rendered inert header and editor wrapper only in the verified active attachment menu.
+- Real VK Chrome: closed editor, native menu, FilePicker confirmed. Direct isolated Firefox ESR CI passed; source candidate `6ed7cfb8454e8b22140e3b9e7b569cc71f235e47`.
+- No automatic live upload, retry or sending. Separate Demo slug, profile, defaults and stable app unchanged. Supervisor upgrade not yet verified.
+
+# 0.1.22 — separate Demo channel
+
+- Separate app identity, data and profile; stable package unchanged. Candidate closed-menu / picker / setFiles / retry rehearsal passed isolated Firefox ESR CI. No automatic live upload or send. First public demo; Supervisor installation and upgrade not yet verified.
+
+# 0.1.22
+
+- Internal direct Firefox document recovery rehearsal with exact file staging, native file selection and durable no-replay reservation. Loopback fixture only; no new Ingress or send action.
+
+# 0.1.21
+
+- Internal bounded direct Firefox BiDi session lifetime, original 16-second default preserved. No automatic reconnect or public retry/send action. Candidate only.
+
+# 0.1.20
+
+- Owner-only read-only document attachment status (absent, loading, failed, UI-ready, unverified). No retry or send; bridge unchanged.
+
+# 0.1.19 — portable release candidate
+
+Integrates the tested 0.1.18 read features in a complete Supervisor app folder. Aligns all version markers. Preserves authenticated owner Ingress, bridge and storage paths. Removes account-specific experimental send controls from this package; preserves status-only access to an existing unique legacy journal record without creating or modifying the journal. Missing, ambiguous or unsafe journals fail closed. Old operation cannot be retried through this package. Live parser, HA migration and recovery remain unverified.
+
+# 0.1.18 — private live-informed row candidate test
+
+Recognizes visible ConvoListItem rows with a unique heading, using class names observed by the existing live diagnostic. Row layout and semantics remain unverified; labels are candidates only, URLs null. Keeps the 0.1.17 link path and conservative unread semantics. No navigation, message bodies, bridge permission changes or sending. Not a production replacement.
+
+# 0.1.17 — private visible dialog list test
+
+Adds a bounded, owner-Ingress-only visible dialog link reader. Requires a single visible non-search ConvoList and explicitly labelled canonical same-origin links. Reports only explicit visible accessible unread counts; missing indicators remain unknown. No click, navigation, scrolling, message bodies, storage or machine-bridge change. DOM selectors are synthetic-tested only and may not match live VK. Not a replacement for public 0.1.13.2.
+
+# 0.1.16 — private reading test
+
+Fix current-dialog identity for the existing validated modern VK URL form, with no navigation. Add UI summaries for visible unread indicators and verified search candidates/links. Unknown states remain unknown; this does not enumerate all dialogs or confirm delivery. No permission changes or new send behavior. Not for production installation.
+
+# 0.1.15 — diagnostic test only
+
+Extends read-result summaries for current dialog, visible history, scrolled history, search and message structure. Makes incomplete scope and unconfirmed delivery explicit; HTTP errors cannot present as successful read summaries. Runtime and permissions remain unchanged. Not a feature-equivalent upgrade of public 0.1.13.2; not for deployment.
+
+# 0.1.13 — TEST
+
+Based on 0.1.11.2, not 0.1.12. Adds local Web UI summaries of connection status and ordinary visible-history text checks. Raw JSON remains visible. Missing or negative evidence is not treated as success. No change to backend, action requests, authorization, browser permissions, or delivery states. No experimental one-shot send mechanism. Twelve offline summary fixtures passed; no live or HA build validation. Not deployed.
+
 # 0.1.11.2 — TEST
 
 Based on 0.1.11. Adds a visible Web UI release label and updates version metadata. No functional or permission changes. Not deployed.
