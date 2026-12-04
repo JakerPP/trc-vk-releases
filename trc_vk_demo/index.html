@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TRC VK Messenger Demo — 0.1.22</title>
+<script src="control.js?v=0.1.22" defer></script>
+<body>
+  <main>
+    <h1>TRC VK Messenger Demo</h1>
+    <p id="release-version"><strong>Release 0.1.22 · DEMO</strong></p>
+    <p>Отдельный тестовый профиль. Автоматическая загрузка и отправка VK пока недоступны.</p>
+    <p><a id="open-browser" href="vnc.html">Открыть Firefox</a></p>
+    <button id="status" type="button">Проверить соединение с Firefox</button>
+    <button id="diagnose" type="button">Диагностика элементов VK</button>
+    <button id="list-dialogs" type="button">Получить видимые диалоги</button>
+    <button id="current-dialog" type="button">Определить открытый диалог</button>
+    <form id="dialog">
+      <p><label>Диалог <input name="conversation" required maxlength="200" autocomplete="off"></label></p>
+      <p><label>Адрес открытого диалога в Firefox <input name="dialog_url" type="url" required maxlength="512" autocomplete="off"></label></p>
+      <p><label>Имя текущего документа <input name="filename" maxlength="255" autocomplete="off"></label>
+        <button type="submit" value="attachment">Проверить вложение (без отправки)</button></p>
+      <p><label>Контрольный текст <input name="marker" maxlength="256" autocomplete="off"></label></p>
+      <button type="submit">Проверить контрольный текст или прочитать видимую часть</button>
+      <button type="submit" value="open">Открыть диалог по адресу</button>
+      <button type="submit" value="inspect">Проверить непрочитанное, редактор и медиа</button>
+      <p><label>Области истории <input name="pages" type="number" min="1" max="4" value="3" required></label>
+        <button type="submit" value="history">Прочитать с прокруткой</button></p>
+      <p><label>Текст поиска <input name="query" maxlength="200" autocomplete="off"></label>
+        <button type="submit" value="search">Искать в истории</button></p>
+      <p><label>Текст черновика <input name="draft" maxlength="1000" autocomplete="off"></label>
+        <button type="submit" value="draft">Подготовить черновик</button>
+        <button type="submit" value="inspect-send">Исследовать кнопку отправки (без отправки)</button>
+        <button type="submit" value="inspect-receipt">Исследовать отправленное тестовое сообщение</button></p>
+    </form>
+    <form id="vk-search">
+      <p><label>Запрос для открытого поля VK <input name="query" required maxlength="200" autocomplete="off"></label>
+        <button type="submit">Ввести запрос в VK</button>
+        <button type="submit" value="results">Прочитать проверенные ссылки поиска</button>
+        <button type="submit" value="candidates">Прочитать видимые имена кандидатов</button></p>
+    </form>
+    <p>Предыдущий одноразовый тест завершён для повторной отправки. Доступно только чтение сохранённого статуса.</p>
+    <button id="legacy-status" type="button">Статус предыдущего теста</button>
+    <section aria-labelledby="document-intake-title">
+      <h2 id="document-intake-title">Подготовить документ</h2>
+      <p>Только проверка файла в приложении Home Assistant. VK не получит файл. TXT/PDF, до 5 MiB, имя латиницей. Подготовка действует 120 секунд.</p>
+      <form id="document-intake">
+        <p><label>Диалог <input name="conversation" required maxlength="200" autocomplete="off"></label></p>
+        <p><label>Адрес диалога VK <input name="dialog_url" type="url" required maxlength="512" autocomplete="off"></label></p>
+        <p><label>Файл <input name="document" type="file" accept=".txt,.pdf" required></label></p>
+        <p><label><input name="confirmed" type="checkbox" required> Разрешаю передать выбранный файл только в приложение HA для проверки.</label></p>
+        <button type="submit">Проверить файл</button>
+      </form>
+      <button id="discard-document" type="button" disabled>Отменить подготовку файла</button>
+      <p id="document-intake-status" role="status"></p>
+    </section>
+    <section aria-labelledby="document-job-title">
+      <h2 id="document-job-title">Статус загрузки документа</h2>
+      <p>Диагностика сохранённой операции. Запуск новой загрузки пока недоступен в этой сборке.</p>
+      <form id="document-job">
+        <label>Идентификатор операции <input name="operation_id" required minlength="16" maxlength="128" pattern="[A-Za-z0-9_-]{16,128}" autocomplete="off"></label>
+        <button type="submit" value="status">Статус</button>
+        <button type="submit" value="cancel">Запросить отмену</button>
+      </form>
+    </section>
+    <p id="reading-summary" role="status"></p>
+    <pre id="result" aria-live="polite"></pre>
+  </main>
+</body>
+</html>
+
