@@ -1,6 +1,6 @@
 # Demo upgrade of the existing repository app
 
-Keep the existing `trc_vk_browser` app installed. Back it up with data before updating. Refresh the Supervisor app catalog, then update the existing repository app to 0.1.26. The local app identity `local_trc_vk_browser` is separate and will not receive this repository update. Do not remove local apps or transfer profiles without an explicit migration plan.
+Keep the existing `trc_vk_browser` app installed. Back it up with data before updating. Refresh the Supervisor app catalog, then update the existing repository app to 0.1.27. The local app identity `local_trc_vk_browser` is separate and will not receive this repository update. Do not remove local apps or transfer profiles without an explicit migration plan.
 
 Profile `/data/browser/profile`, app config mapping, option schema, Ingress, architecture and privilege defaults match 0.1.13.2. Actual profile persistence, legacy journal lookup and migration are unverified on HA. Keep Protection Mode enabled. Do not expose credentials or change bridge permissions. Existing experimental send controls are retired; only status lookup of an existing legacy record is supported. Native VK can be used manually. Document preparation is local and limited to 5 MiB TXT/PDF; automated live upload, retry and send remain disabled.
 
@@ -12,3 +12,6 @@ Refresh the app catalog, update in place, then refresh the panel without cache. 
 
 ## 0.1.26 experimental text send
 Open the intended dialog in the native Firefox profile; confirm exact URL and the independent self/recipient profile paths. Run read-only preflight first. Enter a unique operation ID and exact nonempty message (500 characters and at most 1000 UTF-8 bytes), confirm, and click the single-send button. The editor must be empty with no pending attachments, reply, forward or editing context. The app prepares the text, durably reserves the operation, clicks once and inspects the outgoing history. Check operation status by the same ID; uncertain outcomes are not automatically replayed. Do not treat a history observation as delivery confirmation. Live selector behavior has not been validated. No file send or bridge write access.
+
+## 0.1.27 autonomous dialog search
+Use Find and open dialog with a search query and exact expected display name. The owner-only command checks a unique supported VK search control/field, enters the query, waits for stable rendered candidates and refuses ambiguous or partial matches. It clicks a single supported result and verifies the opened title and route. This is navigation only; independent profile verification and explicit confirmed text send remain separate. Rendered results are not necessarily complete; unknown live layouts fail closed. No changes to bridge or storage.

@@ -1,7 +1,7 @@
 'use strict';
 
 function readingSummary(action, data) {
-  const supported = ['status','owner_text_preflight','owner_structured_history','owner_send_text','owner_send_status','check_marker','read_visible_dialog','read_history','search_history','current_dialog','inspect_sent_marker','inspect_dialog','read_vk_search_results','read_vk_search_candidates','list_visible_dialogs','owner_test_status','inspect_attachment','document_job_status','document_job_cancel'];
+  const supported = ['status','owner_text_preflight','owner_structured_history','owner_send_text','owner_send_status','owner_find_dialog','check_marker','read_visible_dialog','read_history','search_history','current_dialog','inspect_sent_marker','inspect_dialog','read_vk_search_results','read_vk_search_candidates','list_visible_dialogs','owner_test_status','inspect_attachment','document_job_status','document_job_cancel'];
   if (!supported.includes(action)) return '';
   if (action === 'owner_send_text' || action === 'owner_send_status') {
     if(!data||data.automatic_retry_allowed!==false||data.delivery_confirmed!==false)return 'Результат не подтверждён. Не повторяйте отправку; проверьте журнал.';
@@ -11,6 +11,7 @@ function readingSummary(action, data) {
     return 'Отправка не подтверждена. Проверьте код ошибки, журнал и черновик; не повторяйте автоматически.';
   }
   if (!data || typeof data !== 'object' || data.ok !== true) return 'Проверка не подтверждена. Подробности в JSON ниже.';
+  if(action==='owner_find_dialog')return data.scope==='owner_dialog_opened_only'&&data.send_authorized===false?'Диалог открыт. Профиль получателя ещё нужно подтвердить перед отправкой.':'Поиск не подтверждён.';
   if (action === 'owner_text_preflight') return data.scope==='owner_text_preflight_only'&&data.send_authorized===false&&data.account_profile_matches===true&&data.recipient_profile_matches===true ? 'Профили совпали. Черновик пуст: '+(data.draft_empty?'да':'нет')+'. Совпадение в истории: '+(data.duplicate_visible?'есть':'нет')+'. Вложение: '+(data.attachment_present?'есть':'нет')+'. Отправка не выполнялась.' : 'Условия отправки не подтверждены.';
   if (action === 'owner_structured_history') return data.scope==='structured_visible_history_only'&&Array.isArray(data.messages)&&data.complete===false ? 'Прочитано видимых сообщений: '+data.messages.length+'. Полная история и принадлежность аккаунта не подтверждены.' : 'История не подтверждена.';
   if (action === 'document_job_status' || action === 'document_job_cancel') {
@@ -222,6 +223,11 @@ document.getElementById('text-send-status')?.addEventListener('submit',event=>{
   event.preventDefault();
   const operation_id=new FormData(event.currentTarget).get('operation_id').trim();
   if(/^[A-Za-z0-9_-]{16,128}$/.test(operation_id))command({action:'owner_send_status',operation_id});
+});
+document.getElementById('find-dialog')?.addEventListener('submit',event=>{
+  event.preventDefault();
+  const f=new FormData(event.currentTarget);
+  command({action:'owner_find_dialog',query:f.get('query').trim(),conversation:f.get('conversation').trim()});
 });
 document.getElementById('vk-search').addEventListener('submit', (event) => {
   event.preventDefault();

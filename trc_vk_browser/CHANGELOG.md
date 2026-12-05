@@ -1,3 +1,11 @@
+# 0.1.27 — Autonomous dialog search demo
+
+- Owner-only exact-name find/open command and panel form; bounded search entry, candidate checks and post-navigation verification.
+- Refuse ambiguous, hidden duplicate, partial and foreign matches; no sending as part of search.
+- 12 browser regressions and orchestration/bridge isolation tests passed.
+- Existing app, profile, permission and send journal preserved. Actual live layout validation pending.
+- Source ed50ac531f58bbfeb602cb2aa82b13ef529283ff, CI 47495429719.
+
 # 0.1.26 — Experimental owner-only text send
 
 - Add explicit owner Ingress text-send and status commands, confirmation and journal lookup in panel.

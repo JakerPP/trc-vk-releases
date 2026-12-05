@@ -16,6 +16,7 @@ from browser_gate import BrowserGate
 from document_intake import DocumentIntake, MAX_INTAKE_BODY
 from recovery_owner import OwnerRecoveryCommands, ACTIONS as DOCUMENT_JOB_ACTIONS
 from attachment_preview import inspect_attachment
+from recipient_search import find_dialog
 from live_text import owner_text_preflight, owner_structured_history, owner_send_text, owner_send_status, validate as validate_send
 from legacy_test_status import ACTIONS as LEGACY_ACTIONS, dispatch as legacy_dispatch
 
@@ -155,6 +156,12 @@ def dispatch(request, bidi=Bidi):
 
 
 def dispatch_owner(request, bidi=Bidi):
+    if isinstance(request, dict) and request.get('action') == 'owner_find_dialog':
+        try:
+            with bidi() as client:
+                return find_dialog(client,request)
+        except Exception:
+            return {"ok":False,"error":"browser_unavailable","send_authorized":False}
     if isinstance(request, dict) and request.get('action') == 'owner_send_status':
         return owner_send_status(request)
     if isinstance(request, dict) and request.get('action') == 'owner_send_text':
