@@ -2,13 +2,13 @@
 <html lang="ru">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>TRC VK Messenger — 0.1.28 Demo</title>
-<script src="control.js?v=0.1.28" defer></script>
+<title>TRC VK Messenger — 0.1.29 Demo</title>
+<script src="control.js?v=0.1.29" defer></script>
 <body>
   <main>
     <h1>TRC VK Messenger</h1>
-    <p id="release-version"><strong>Release 0.1.28 · DEMO</strong></p>
-    <p>Панель v0.1.28 · Выбор получателя и адресная книга</p>
+    <p id="release-version"><strong>Release 0.1.29 · DEMO</strong></p>
+    <p>Панель v0.1.29 · Проверка совпадающих диалогов</p>
     <p><a id="open-browser" href="vnc.html">Открыть Firefox</a></p>
     <button id="status" type="button">Проверить соединение с Firefox</button>
     <button id="diagnose" type="button">Диагностика элементов VK</button>
@@ -60,6 +60,15 @@
       <button type="submit" value="details">Показать совпадения</button>
       <div id="recipient-choices" aria-live="polite"></div>
       <p>Открывается только одно точное совпадение среди отображённых результатов. Отправка не выполняется.</p>
+    </form>
+    <form id="candidate-inspect">
+      <h2>Проверить кандидата без отправки</h2>
+      <p><label>Запрос кандидата <input name="query" required maxlength="200"></label></p>
+      <p><label>Имя кандидата <input name="conversation" required maxlength="200"></label></p>
+      <p><label>Номер строки <input name="candidate_number" type="number" required min="1" max="10"></label></p>
+      <p><label>Число совпадений <input name="expected_count" type="number" required min="1" max="10"></label></p>
+      <button type="submit">Открыть для проверки истории</button>
+      <p>Номер строки не является VK ID и не разрешает отправку.</p>
     </form>
     <form id="contact-book">
       <h2>Локальная адресная книга</h2>

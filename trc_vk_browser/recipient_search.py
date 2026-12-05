@@ -4,14 +4,20 @@ import re
 import time
 from pathlib import Path
 from vk_readonly import messenger_url, openable_url, execute
-from contacts_book import resolve_candidates, contact_command, route
+from contacts_book import resolve_candidates, contact_command, route, profile, time_value
 
 ROOT=Path(__file__).resolve().parent
 def fail(error):
     return dict(ok=False,error=error,send_authorized=False)
 def find_dialog(client,request):
-    if not isinstance(request,dict) or set(request)!={'action','query','conversation'} or request.get('action') not in ('owner_find_dialog','owner_recipient_details'):
+    if not isinstance(request,dict):return fail('invalid_request')
+    action=request.get('action')
+    inspecting=action=='owner_inspect_candidate'
+    fields={'action','query','conversation'}|({'candidate_index','expected_count'} if inspecting else set())
+    if set(request)!=fields or action not in ('owner_find_dialog','owner_recipient_details','owner_inspect_candidate'):
         return fail('invalid_request')
+    if inspecting and (type(request['candidate_index']) is not int or type(request['expected_count']) is not int or not 0<=request['candidate_index']<request['expected_count']<=10):
+        return fail('invalid_candidate_index')
     query,label=request['query'],request['conversation']
     if any(not isinstance(v,str) or not v.strip() or len(v)>200 or any(ord(c)<32 for c in v) or v!=' '.join(v.split()) for v in (query,label)):
         return fail('invalid_search')
@@ -29,6 +35,7 @@ def find_dialog(client,request):
             now=current()
             if now.get('context')!=context or now.get('url')!=url:raise ValueError('search_context_changed')
             payload=dict(query=query,conversation=label,url=url)
+            if inspecting:payload.update(candidate_index=request['candidate_index'],expected_count=request['expected_count'])
             expression='(()=>{'+source+'\nreturn JSON.stringify(recipientSearch('+json.dumps(action)+','+json.dumps(payload)+'));})()'
             raw=client.call('script.evaluate',{'expression':expression,'target':{'context':context},'awaitPromise':False,'resultOwnership':'none'})
             value=raw.get('result',{}).get('value')
@@ -66,13 +73,16 @@ def find_dialog(client,request):
             if details_only and stable==names:
                 details=command('details')
                 return resolve_candidates(details,label)
-            if count>1 and not details_only:return fail('ambiguous_recipient')
-            if not details_only and count==1 and label in names and stable==names:break
+            if inspecting:
+                if count!=request['expected_count']:return fail('candidate_set_changed')
+                if label in names and stable==names:break
+            elif count>1 and not details_only:return fail('ambiguous_recipient')
+            elif not details_only and count==1 and label in names and stable==names:break
             stable=names
         else:return dict(fail('recipient_not_uniquely_visible'),candidates=stable or [],complete=False)
-        opened=command('open_match')
+        opened=command('inspect_match' if inspecting else 'open_match')
         if not opened.get('ok'):return opened
-        if opened.get('state')!='opening_match' or opened.get('send_authorized') is not False:return fail('navigation_outcome_unverified')
+        if opened.get('state')!=('opening_for_inspection' if inspecting else 'opening_match') or opened.get('send_authorized') is not False:return fail('navigation_outcome_unverified')
         for _ in range(5):
             time.sleep(.35)
             now=current()
@@ -80,6 +90,8 @@ def find_dialog(client,request):
             if not openable_url(now.get('url','')):continue
             actual=execute(client,{'action':'current_dialog'})
             if actual.get('ok') and actual.get('conversation')==label and actual.get('dialog_url')==now['url']:
+                if inspecting:
+                    return inspect_open_candidate(client,context,now['url'],label,request['candidate_index'])
                 return dict(ok=True,scope='owner_dialog_opened_only',conversation=label,dialog_url=now['url'],account_identity_verified=False,recipient_profile_verified=False,send_authorized=False)
         return fail('opened_dialog_not_verified')
     except Exception:return fail('search_operation_unverified')
@@ -141,3 +153,54 @@ def open_saved_contact(client,request):
             time.sleep(.3)
         return fail('saved_recipient_not_verified')
     except Exception:return fail('contact_open_unverified')
+
+# Metadata only, no message text. The displayed time is not necessarily the
+# latest message. An exact absolute timestamp is returned only when visible
+# and the unique history scroller is verified at its bottom.
+CANDIDATE_EVIDENCE_SCRIPT=r'''((url,label)=>{
+ const fail=()=>JSON.stringify({ok:false});
+ if(location.href!==url)return fail();
+ const vis=e=>{if(!e?.isConnected||!e.getClientRects().length)return false;
+   const r=e.getBoundingClientRect();if(r.bottom<=0||r.right<=0||r.top>=innerHeight||r.left>=innerWidth)return false;
+   for(let a=e;a;a=a.parentElement){const s=getComputedStyle(a);if(a.hidden||a.inert||a.getAttribute('aria-hidden')==='true'||s.display==='none'||s.visibility!=='visible'||Number(s.opacity)===0)return false;}return true;};
+ const all=(root,sel)=>[...root.querySelectorAll(sel)].filter(vis);
+ if(all(document,'input[type=password],input[autocomplete="one-time-code"],[role="dialog"],[aria-modal="true"]').length)return fail();
+ const mains=all(document,'.ConvoMain');
+ if(mains.length!==1)return fail();
+ const main=mains[0],heads=all(main,'.ConvoHeader .ConvoHeader__title .ConvoTitle__author'),logs=all(main,'.ConvoHistory__content');
+ if(heads.length!==1||heads[0].innerText.trim().replace(/\s+/g,' ')!==label||logs.length!==1)return fail();
+ const link=heads[0].closest('a[href]');let recipient=null;
+ if(link&&vis(link)){try{const u=new URL(link.getAttribute('href'),location.origin);
+   if(u.origin===location.origin&&!u.username&&!u.password&&!u.hash&&!u.search&&/^\/id[1-9][0-9]{0,19}$/.test(u.pathname))recipient=u.pathname;
+ }catch{}}
+ const log=logs[0],rows=all(log,'.ConvoHistory__flow .ConvoHistory__messageBlock .ConvoHistory__messageWrapper .ConvoMessageWithoutBubble').filter(e=>e.closest('.ConvoMain')===main&&!e.parentElement.closest('.ConvoMessageWithoutBubble'));
+ if(rows.length>250||new Set(rows.map(e=>e.id)).size!==rows.length||rows.some(e=>!e.id))return fail();
+ const scrollers=[log,...all(log,'*')].filter(e=>e.clientHeight>0&&e.scrollHeight>e.clientHeight+2&&['auto','scroll'].includes(getComputedStyle(e).overflowY)&&rows.every(row=>e.contains(row)));
+ const bottom=scrollers.length===1&&Math.abs(scrollers[0].scrollHeight-scrollers[0].clientHeight-scrollers[0].scrollTop)<=2;
+ let last=null,display=null;
+ if(rows.length){
+   const end=rows[rows.length-1],dates=all(end,'.ConvoMessageInfoWithoutBubbles__date').filter(e=>e.closest('.ConvoMessageWithoutBubble')===end);
+   if(dates.length===1){
+     const text=dates[0].innerText.trim();if(text&&text.length<=100)display=text;
+     const times=all(dates[0],'time[datetime]');
+     const t=dates[0].matches('time[datetime]')?dates[0].getAttribute('datetime'):times.length===1?times[0].getAttribute('datetime'):null;
+     if(bottom&&typeof t==='string'&&/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,3})?(?:Z|[+-]\d\d:\d\d)$/.test(t)&&Number.isFinite(Date.parse(t)))last=new Date(t).toISOString();
+   }
+ }
+ return JSON.stringify({ok:true,profile_path:recipient,visible_message_count:rows.length,history_bottom_observed:bottom,last_visible_display_time:display,last_message_at:last});
+})'''
+def inspect_open_candidate(client,context,url,label,index):
+    if not route(url):return fail('candidate_route_not_verified')
+    try:
+        expression=CANDIDATE_EVIDENCE_SCRIPT+'('+json.dumps(url)+','+json.dumps(label)+')'
+        raw=client.call('script.evaluate',{'expression':expression,'target':{'context':context},'awaitPromise':False,'resultOwnership':'none'})
+        value=raw.get('result',{}).get('value')
+        if raw.get('type')!='success' or not isinstance(value,str) or len(value)>4000:return fail('candidate_evidence_unverified')
+        evidence=json.loads(value)
+        if not isinstance(evidence,dict) or set(evidence)!={'ok','profile_path','visible_message_count','history_bottom_observed','last_visible_display_time','last_message_at'} or evidence['ok'] is not True:return fail('candidate_evidence_unverified')
+        if evidence['profile_path'] is not None and not profile(evidence['profile_path']):return fail('candidate_evidence_unverified')
+        if type(evidence['visible_message_count']) is not int or not 0<=evidence['visible_message_count']<=250 or type(evidence['history_bottom_observed']) is not bool:return fail('candidate_evidence_unverified')
+        if evidence['last_visible_display_time'] is not None and (not isinstance(evidence['last_visible_display_time'],str) or not 0<len(evidence['last_visible_display_time'])<=100):return fail('candidate_evidence_unverified')
+        if evidence['last_message_at'] is not None and (not evidence['history_bottom_observed'] or not time_value(evidence['last_message_at'])):return fail('candidate_evidence_unverified')
+        return dict(evidence,scope='owner_candidate_inspection_only',candidate_index=index,conversation=label,dialog_url=url,account_identity_verified=False,recipient_profile_verified=False,send_authorized=False)
+    except Exception:return fail('candidate_evidence_unverified')

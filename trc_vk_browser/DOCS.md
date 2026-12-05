@@ -18,3 +18,6 @@ Use Find and open dialog with a search query and exact expected display name. Th
 
 ## 0.1.28 contact selection
 Use Show matches with the exact displayed name. The panel shows available profile identifiers, avatars, verified last-message date and preferred result. Unknown details are not fabricated. Choose a supported candidate, confirm the numeric owner profile and alias binding, and save to the local address book. Lookup and Open saved contact are owner-only. The latter verifies the live owner and recipient before navigation is confirmed. A preferred result is advisory, not send authorization. The separate confirmed text-send operation remains required. Chat-side integration and live selector validation remain pending.
+
+## 0.1.29 linkless result inspection
+Use Open for history inspection with the search query, exact displayed name, one-based candidate row number and expected match count. The command refuses changed counts, hidden matches and unsupported controls. The row number is not a VK ID. Inspecting may mark messages read, but cannot send. The returned route and visible history metadata support disambiguation, not automatic identity verification. Missing numeric IDs, avatars and absolute timestamps stay unknown. Verify the account and recipient independently before saving or sending.

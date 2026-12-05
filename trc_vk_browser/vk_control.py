@@ -163,7 +163,7 @@ def dispatch_owner(request, bidi=Bidi):
         except Exception:return {"ok":False,"error":"browser_unavailable","send_authorized":False}
     if isinstance(request,dict) and request.get('action') in ('owner_contact_lookup','owner_contact_save'):
         return contact_command(request)
-    if isinstance(request, dict) and request.get('action') in ('owner_find_dialog','owner_recipient_details'):
+    if isinstance(request, dict) and request.get('action') in ('owner_find_dialog','owner_recipient_details','owner_inspect_candidate'):
         try:
             with bidi() as client:
                 return find_dialog(client,request)

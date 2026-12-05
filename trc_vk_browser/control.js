@@ -1,7 +1,7 @@
 'use strict';
 
 function readingSummary(action, data) {
-  const supported = ['status','owner_text_preflight','owner_structured_history','owner_send_text','owner_send_status','owner_find_dialog','owner_recipient_details','owner_contact_lookup','owner_contact_save','owner_contact_open','check_marker','read_visible_dialog','read_history','search_history','current_dialog','inspect_sent_marker','inspect_dialog','read_vk_search_results','read_vk_search_candidates','list_visible_dialogs','owner_test_status','inspect_attachment','document_job_status','document_job_cancel'];
+  const supported = ['status','owner_text_preflight','owner_structured_history','owner_send_text','owner_send_status','owner_find_dialog','owner_recipient_details','owner_inspect_candidate','owner_contact_lookup','owner_contact_save','owner_contact_open','check_marker','read_visible_dialog','read_history','search_history','current_dialog','inspect_sent_marker','inspect_dialog','read_vk_search_results','read_vk_search_candidates','list_visible_dialogs','owner_test_status','inspect_attachment','document_job_status','document_job_cancel'];
   if (!supported.includes(action)) return '';
   if (action === 'owner_send_text' || action === 'owner_send_status') {
     if(!data||data.automatic_retry_allowed!==false||data.delivery_confirmed!==false)return 'Результат не подтверждён. Не повторяйте отправку; проверьте журнал.';
@@ -11,6 +11,7 @@ function readingSummary(action, data) {
     return 'Отправка не подтверждена. Проверьте код ошибки, журнал и черновик; не повторяйте автоматически.';
   }
   if (!data || typeof data !== 'object' || data.ok !== true) return 'Проверка не подтверждена. Подробности в JSON ниже.';
+  if(action==='owner_inspect_candidate')return data.scope==='owner_candidate_inspection_only'?'Диалог открыт только для проверки. Видимых сообщений: '+data.visible_message_count+'. Отправка не выполнялась.':'Проверка кандидата не подтверждена.';
   if(action==='owner_recipient_details')return data.scope==='recipient_choices_only'?'Кандидаты: '+data.candidates.length+'. Проверьте имя, аватар и последние сообщения.':'Данные кандидатов не подтверждены.';
   if(action==='owner_contact_open')return data.scope==='owner_saved_contact_opened_only'?'Сохранённый контакт открыт, профиль совпал. Отправка не выполнялась.':'Сохранённый диалог не подтверждён.';
   if(action==='owner_contact_lookup'||action==='owner_contact_save')return 'Локальная адресная книга: '+(data.scope==='owner_contact_book_only'?'запись подтверждена':'результат не подтверждён');
@@ -266,6 +267,12 @@ document.getElementById('find-dialog')?.addEventListener('submit',event=>{
   event.preventDefault();
   const f=new FormData(event.currentTarget);
   command({action:event.submitter?.value==='details'?'owner_recipient_details':'owner_find_dialog',query:f.get('query').trim(),conversation:f.get('conversation').trim()});
+});
+document.getElementById('candidate-inspect')?.addEventListener('submit',event=>{
+  event.preventDefault();
+  const f=new FormData(event.currentTarget),candidate_index=Number(f.get('candidate_number'))-1,expected_count=Number(f.get('expected_count'));
+  if(!Number.isInteger(candidate_index)||!Number.isInteger(expected_count)||candidate_index<0||candidate_index>=expected_count||expected_count>10)return;
+  command({action:'owner_inspect_candidate',query:f.get('query').trim(),conversation:f.get('conversation').trim(),candidate_index,expected_count});
 });
 document.getElementById('contact-book')?.addEventListener('submit',event=>{
   event.preventDefault();

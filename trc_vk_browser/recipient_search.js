@@ -2,7 +2,7 @@
 // Only dialog navigation: never edit composer, upload or submit messages.
 function recipientSearch(action,request,doc=document,win=window){
   const fail=error=>({ok:false,error});
-  if(!['inspect','open_search','set_query','candidates','details','open_match'].includes(action)||
+  if(!['inspect','open_search','set_query','candidates','details','inspect_match','open_match'].includes(action)||
     typeof request?.query!=='string'||!request.query.trim()||request.query.length>200||
     typeof request?.conversation!=='string'||!request.conversation.trim()||request.conversation.length>200||
     request.url!==win.location.href)return fail('search_context_not_verified');
@@ -94,8 +94,21 @@ function recipientSearch(action,request,doc=document,win=window){
       const opens=all(row,'.SearchResult__open').filter(e=>e.closest('.SearchResult')===row&&inPane(e));
       const route=opens.length===1&&opens[0].matches('a[href]')?routeOf(opens[0].getAttribute('href')):null;
       const profile=unique(all(row,'.SearchResult__avatar a[href],a.SearchResult__avatar[href],.SearchResult__title a[href],a.SearchResult__title[href]').filter(e=>e.closest('.SearchResult')===row).map(e=>profileOf(e.getAttribute('href'))));
-      const images=all(row,'.SearchResult__avatar img,img.SearchResult__avatar,.vkuiAvatar__host img').filter(e=>e.closest('.SearchResult')===row);
-      const avatar=images.length===1?imageOf(images[0].currentSrc||images[0].src):null;
+      // The real result rows have no anchor links and use a dedicated avatar
+      // wrapper. Inspect its rendered image or a single CSS background URL.
+      // Never infer profile identity from an image or send it as a credential.
+      const wrappers=all(row,'.SearchResult__avatar').filter(e=>e.closest('.SearchResult')===row);
+      const urls=[];
+      if(wrappers.length===1){
+        const wrapper=wrappers[0],nodes=[wrapper,...all(wrapper,'*')].filter(e=>e.closest('.SearchResult')===row);
+        if(nodes.length<=40)for(const e of nodes){
+          if(e.tagName==='IMG')urls.push(imageOf(e.currentSrc||e.getAttribute('src')));
+          const background=win.getComputedStyle(e).backgroundImage;
+          const match=typeof background==='string'&&background.match(/^url\(["']?([^"')]+)["']?\)$/);
+          if(match)urls.push(imageOf(match[1]));
+        }
+      }
+      const avatar=unique(urls);
       // Only explicit last-message datetime within an independently route-matched
       // dialog-list row. Never infer from the order of search results or text.
       let last=null;
@@ -115,8 +128,16 @@ function recipientSearch(action,request,doc=document,win=window){
     }
     return {ok:true,scope:'rendered_recipient_details_only',candidates:output,complete:false,send_authorized:false};
   }
-  if(matches.length!==1)return fail(matches.length?'ambiguous_recipient':'recipient_not_found');
-  const {row,title}=matches[0];
+  // An ordinal is usable only for read-only investigation, never an identity
+  // or send authorization. Count hidden matches and reject changed count.
+  const inspecting=action==='inspect_match';
+  if(inspecting){
+    if(!Number.isInteger(request.expected_count)||request.expected_count<1||request.expected_count>10||
+      matches.length!==request.expected_count||!Number.isInteger(request.candidate_index)||
+      request.candidate_index<0||request.candidate_index>=matches.length||
+      matches.some(({row,title})=>!vis(row)||!vis(title)))return fail('candidate_set_changed');
+  }else if(matches.length!==1)return fail(matches.length?'ambiguous_recipient':'recipient_not_found');
+  const {row,title}=matches[inspecting?request.candidate_index:0];
   if(!vis(row)||!vis(title)||!inPane(row))return fail('recipient_not_visible');
   const opens=all(row,'.SearchResult__open').filter(e=>e.closest('.SearchResult')===row&&inPane(e));
   if(opens.length!==1)return fail('search_open_control_not_verified');
@@ -127,5 +148,5 @@ function recipientSearch(action,request,doc=document,win=window){
   }else if(!control.matches('button,[role="button"]'))return fail('search_open_control_not_verified');
   if(control.querySelector('input,textarea,[contenteditable],button,[role="button"],a[href]'))return fail('search_open_control_not_verified');
   if(win.location.href!==request.url||input.value!==request.query||!row.isConnected||!control.isConnected)return fail('search_context_changed');
-  control.click();return {ok:true,state:'opening_match',send_authorized:false};
+  control.click();return {ok:true,state:inspecting?'opening_for_inspection':'opening_match',send_authorized:false};
 }

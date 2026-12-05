@@ -1,3 +1,11 @@
+# 0.1.29 — Inspect linkless search candidates
+
+- Add bounded owner-only candidate inspection with exact result count and row visibility checks.
+- Return verified opened dialog route and limited history metadata without message bodies or sending.
+- Support avatar wrapper image and CSS background evidence using the existing CDN allowlist.
+- Preserve existing app identity, profile, permissions, contact book and send journal.
+- Source 1c134e2c1e7c07d1af68ec56d39abf03e5007679, CI 47501340793. Live selector validation pending.
+
 # 0.1.28 — Recipient choices and local contacts demo
 
 - Read-only candidate detail cards and verified recency preference; numeric profile deduplication with conflict checks.
