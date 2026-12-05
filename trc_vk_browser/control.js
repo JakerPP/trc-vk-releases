@@ -10,6 +10,7 @@ function readingSummary(action, data) {
     if(data.state==='prepared')return 'Операция подготовлена, подтверждённой попытки отправки нет.';
     return 'Отправка не подтверждена. Проверьте код ошибки, журнал и черновик; не повторяйте автоматически.';
   }
+  if(data&&['owner_find_dialog','owner_recipient_details','owner_inspect_candidate'].includes(action)&&['candidate_set_unstable','candidate_set_changed'].includes(data.error))return 'Список совпадений изменился. Открытие остановлено; найдено: '+(Number.isInteger(data.exact_count)?data.exact_count:'неизвестно')+'. Отправка не выполнялась.';
   if (!data || typeof data !== 'object' || data.ok !== true) return 'Проверка не подтверждена. Подробности в JSON ниже.';
   if(action==='owner_inspect_candidate')return data.scope==='owner_candidate_inspection_only'?'Диалог открыт только для проверки. Видимых сообщений: '+data.visible_message_count+'. Отправка не выполнялась.':'Проверка кандидата не подтверждена.';
   if(action==='owner_recipient_details')return data.scope==='recipient_choices_only'?'Кандидаты: '+data.candidates.length+'. Проверьте имя, аватар и последние сообщения.':'Данные кандидатов не подтверждены.';

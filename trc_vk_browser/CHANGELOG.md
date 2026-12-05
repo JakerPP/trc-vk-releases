@@ -1,3 +1,12 @@
+# 0.1.30 — Stable rendered candidate snapshots
+
+- Require four consecutive matching observations, bounded to eight polls.
+- Distinguish total and visible exact-name rows; reject changing order, visibility and row evidence before navigation.
+- Report observed counts on instability; no automatic sending or identity inference.
+- Seven additional browser regressions (51 total); CI 47544280818 passed.
+- Preserve existing app identity, profile, contact book, send journal and bridge permissions.
+- Source 690757bc135aa0de26ce74054810ed53577cff2c; live validation pending.
+
 # 0.1.29 — Inspect linkless search candidates
 
 - Add bounded owner-only candidate inspection with exact result count and row visibility checks.

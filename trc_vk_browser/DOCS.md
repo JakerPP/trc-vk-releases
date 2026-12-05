@@ -21,3 +21,6 @@ Use Show matches with the exact displayed name. The panel shows available profil
 
 ## 0.1.29 linkless result inspection
 Use Open for history inspection with the search query, exact displayed name, one-based candidate row number and expected match count. The command refuses changed counts, hidden matches and unsupported controls. The row number is not a VK ID. Inspecting may mark messages read, but cannot send. The returned route and visible history metadata support disambiguation, not automatic identity verification. Missing numeric IDs, avatars and absolute timestamps stay unknown. Verify the account and recipient independently before saving or sending.
+
+## 0.1.30 stable search results
+The owner search and inspection commands require four identical consecutive rendered snapshots and a matching final structural signature. Counts distinguish all exact-name rows from visible exact-name rows. Loading resets settlement. If the result set changes, no candidate is opened; inspect the reported counts and refresh the search. The signature detects UI changes, not identity. Existing independent profile checks and explicit send controls are still required.

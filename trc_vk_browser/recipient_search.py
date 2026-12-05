@@ -31,11 +31,12 @@ def find_dialog(client,request):
         if not re.fullmatch(r'https://(?:vk\.ru|vk\.com)/im(?:/convo/[0-9]{1,20})?/?(?:\?entrypoint=list_all)?',url):
             return fail('search_context_not_verified')
         source=(ROOT/'recipient_search.js').read_text(encoding='utf-8')
-        def command(action):
+        def command(action,expected_signature=None):
             now=current()
             if now.get('context')!=context or now.get('url')!=url:raise ValueError('search_context_changed')
             payload=dict(query=query,conversation=label,url=url)
             if inspecting:payload.update(candidate_index=request['candidate_index'],expected_count=request['expected_count'])
+            if expected_signature is not None:payload['expected_signature']=expected_signature
             expression='(()=>{'+source+'\nreturn JSON.stringify(recipientSearch('+json.dumps(action)+','+json.dumps(payload)+'));})()'
             raw=client.call('script.evaluate',{'expression':expression,'target':{'context':context},'awaitPromise':False,'resultOwnership':'none'})
             value=raw.get('result',{}).get('value')
@@ -44,7 +45,12 @@ def find_dialog(client,request):
             if not isinstance(result,dict) or type(result.get('ok')) is not bool:raise ValueError('search_result_not_verified')
             if result['ok'] is False:
                 if not re.fullmatch('[a-z_]{1,80}',str(result.get('error',''))):raise ValueError('search_result_not_verified')
-                return fail(result['error'])
+                error=fail(result['error'])
+                if result['error']=='candidate_set_changed':
+                    for key in ('exact_count','visible_exact_count','rendered_count'):
+                        value=result.get(key)
+                        if type(value) is int and 0<=value<=100:error[key]=value
+                return error
             return result
         entry=command('open_search')
         if not entry['ok']:return entry
@@ -56,31 +62,53 @@ def find_dialog(client,request):
         else:return fail('search_field_not_verified')
         entered=command('set_query')
         if not entered.get('ok') or entered.get('state')!='query_set':return fail(entered.get('error','search_query_not_verified'))
-        details_only=request['action']=='owner_recipient_details'
+        details_only=action=='owner_recipient_details'
         stable=None
-        for _ in range(6):
-            time.sleep(.4)
+        consecutive=0
+        observed=[]
+        last=None
+        # A delayed search response can transiently show a subset. Require
+        # four consecutive identical snapshots across ~2.1 seconds. Reset
+        # on loading, unreadable state or any count/visibility/shape change.
+        for _ in range(8):
+            time.sleep(.7)
             candidates=command('candidates')
             if not candidates.get('ok'):
-                if candidates.get('error')!='search_results_not_verified':return candidates
+                if candidates.get('error') not in ('search_results_not_verified','search_results_loading'):return candidates
+                stable=None;consecutive=0
                 continue
             names=candidates.get('labels')
             count=candidates.get('exact_count')
+            visible_count=candidates.get('visible_exact_count')
+            total=candidates.get('rendered_count')
+            signature=candidates.get('signature')
             if (candidates.get('scope')!='rendered_search_candidates_only' or candidates.get('complete') is not False or
-                candidates.get('send_authorized') is not False or type(count) is not int or not 0<=count<=100 or
+                candidates.get('send_authorized') is not False or any(type(v) is not int for v in (count,visible_count,total)) or
+                not 0<=visible_count<=count<=total<=100 or not isinstance(signature,str) or not re.fullmatch('[0-9a-f]{16}',signature) or
                 not isinstance(names,list) or len(names)>25 or any(not isinstance(n,str) or not n or len(n)>200 for n in names)):
                 return fail('search_result_not_verified')
-            if details_only and stable==names:
-                details=command('details')
-                return resolve_candidates(details,label)
-            if inspecting:
-                if count!=request['expected_count']:return fail('candidate_set_changed')
-                if label in names and stable==names:break
-            elif count>1 and not details_only:return fail('ambiguous_recipient')
-            elif not details_only and count==1 and label in names and stable==names:break
-            stable=names
-        else:return dict(fail('recipient_not_uniquely_visible'),candidates=stable or [],complete=False)
-        opened=command('inspect_match' if inspecting else 'open_match')
+            key=(signature,count,visible_count,total,tuple(names))
+            last=dict(exact_count=count,visible_exact_count=visible_count,rendered_count=total)
+            observed.append(count)
+            consecutive=consecutive+1 if stable==key else 1
+            stable=key
+            if consecutive>=4:break
+        else:return dict(fail('candidate_set_unstable'),observed_exact_counts=observed,complete=False,**(last or {}))
+        if inspecting:
+            if count!=request['expected_count'] or visible_count!=count:
+                return dict(fail('candidate_set_changed'),expected_count=request['expected_count'],observed_exact_counts=observed,**last)
+        elif not details_only:
+            if count>1:return dict(fail('ambiguous_recipient'),**last)
+            if count!=1 or visible_count!=1:return dict(fail('recipient_not_uniquely_visible'),**last)
+        if details_only:
+            details=command('details',signature)
+            if not details.get('ok'):return details
+            rows=details.get('candidates')
+            if not isinstance(rows,list) or len(rows)!=count or sum(isinstance(r,dict) and r.get('visible') is True for r in rows)!=visible_count:return dict(fail('candidate_set_changed'),**last)
+            resolved=resolve_candidates(details,label)
+            if resolved.get('ok'):resolved.update(last,observed_exact_counts=observed,stable_observations=consecutive)
+            return resolved
+        opened=command('inspect_match' if inspecting else 'open_match',signature)
         if not opened.get('ok'):return opened
         if opened.get('state')!=('opening_for_inspection' if inspecting else 'opening_match') or opened.get('send_authorized') is not False:return fail('navigation_outcome_unverified')
         for _ in range(5):
