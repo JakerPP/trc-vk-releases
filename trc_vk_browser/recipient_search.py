@@ -4,12 +4,13 @@ import re
 import time
 from pathlib import Path
 from vk_readonly import messenger_url, openable_url, execute
+from contacts_book import resolve_candidates, contact_command, route
 
 ROOT=Path(__file__).resolve().parent
 def fail(error):
     return dict(ok=False,error=error,send_authorized=False)
 def find_dialog(client,request):
-    if not isinstance(request,dict) or set(request)!={'action','query','conversation'} or request.get('action')!='owner_find_dialog':
+    if not isinstance(request,dict) or set(request)!={'action','query','conversation'} or request.get('action') not in ('owner_find_dialog','owner_recipient_details'):
         return fail('invalid_request')
     query,label=request['query'],request['conversation']
     if any(not isinstance(v,str) or not v.strip() or len(v)>200 or any(ord(c)<32 for c in v) or v!=' '.join(v.split()) for v in (query,label)):
@@ -48,6 +49,7 @@ def find_dialog(client,request):
         else:return fail('search_field_not_verified')
         entered=command('set_query')
         if not entered.get('ok') or entered.get('state')!='query_set':return fail(entered.get('error','search_query_not_verified'))
+        details_only=request['action']=='owner_recipient_details'
         stable=None
         for _ in range(6):
             time.sleep(.4)
@@ -61,8 +63,11 @@ def find_dialog(client,request):
                 candidates.get('send_authorized') is not False or type(count) is not int or not 0<=count<=100 or
                 not isinstance(names,list) or len(names)>25 or any(not isinstance(n,str) or not n or len(n)>200 for n in names)):
                 return fail('search_result_not_verified')
-            if count>1:return fail('ambiguous_recipient')
-            if count==1 and label in names and stable==names:break
+            if details_only and stable==names:
+                details=command('details')
+                return resolve_candidates(details,label)
+            if count>1 and not details_only:return fail('ambiguous_recipient')
+            if not details_only and count==1 and label in names and stable==names:break
             stable=names
         else:return dict(fail('recipient_not_uniquely_visible'),candidates=stable or [],complete=False)
         opened=command('open_match')
@@ -78,3 +83,61 @@ def find_dialog(client,request):
                 return dict(ok=True,scope='owner_dialog_opened_only',conversation=label,dialog_url=now['url'],account_identity_verified=False,recipient_profile_verified=False,send_authorized=False)
         return fail('opened_dialog_not_verified')
     except Exception:return fail('search_operation_unverified')
+
+# Recheck the actual authenticated owner's navigation and the recipient header
+# against the confirmed local record. No name-only route guess or sending.
+CONTACT_IDENTITY_SCRIPT=r'''((expected,owner,recipient,stage)=>{
+ const fail=()=>JSON.stringify({ok:false});
+ if(location.href!==expected)return fail();
+ const vis=e=>{if(!e?.isConnected||!e.getClientRects().length)return false;
+   const r=e.getBoundingClientRect();if(r.bottom<=0||r.right<=0||r.top>=innerHeight||r.left>=innerWidth)return false;
+   for(let a=e;a;a=a.parentElement){const s=getComputedStyle(a);if(a.hidden||a.inert||a.getAttribute('aria-hidden')==='true'||s.display==='none'||s.visibility!=='visible'||Number(s.opacity)===0)return false;}return true;};
+ if([...document.querySelectorAll('input[type=password],input[autocomplete="one-time-code"],[role="dialog"],[aria-modal="true"]')].some(vis))return fail();
+ const path=e=>{try{const x=new URL(e.getAttribute('href'),location.origin);return x.origin===location.origin&&!x.username&&!x.password&&!x.hash&&!x.search&&/^\/id[1-9][0-9]{0,19}$/.test(x.pathname)?x.pathname:null;}catch{return null;}};
+ const own=[...document.querySelectorAll('nav a[href],[role="navigation"] a[href]')].filter(e=>vis(e)&&!e.closest('.ConvoMain,.ConvoList,[role="menu"]')&&['Моя страница','My profile','Мой профиль'].includes((e.getAttribute('aria-label')||e.innerText).trim()));
+ if(own.length!==1||path(own[0])!==owner)return fail();
+ if(stage==='before')return JSON.stringify({ok:true,owner_verified:true});
+ const mains=[...document.querySelectorAll('.ConvoMain')].filter(vis);
+ if(mains.length!==1)return fail();
+ const heads=[...mains[0].querySelectorAll('.ConvoHeader .ConvoHeader__title .ConvoTitle__author')].filter(vis);
+ if(heads.length!==1)return fail();
+ const link=heads[0].closest('a[href]');
+ if(!link||!vis(link)||path(link)!==recipient)return fail();
+ const label=heads[0].innerText.trim().replace(/\s+/g,' ');
+ if(!label||label.length>200)return fail();
+ return JSON.stringify({ok:true,owner_verified:true,recipient_verified:true,conversation:label});
+})'''
+def open_saved_contact(client,request):
+    if not isinstance(request,dict) or set(request)!={'action','owner_profile','alias'} or request.get('action')!='owner_contact_open':return fail('invalid_contact_request')
+    saved=contact_command(dict(request,action='owner_contact_lookup'))
+    if not saved.get('ok'):return saved
+    try:
+        def current():
+            matches=[c for c in client.call('browsingContext.getTree',{'maxDepth':0}).get('contexts',[]) if isinstance(c,dict) and messenger_url(c.get('url',''))]
+            if len(matches)!=1:raise ValueError('one_messenger_tab_required')
+            return matches[0]
+        before=current();context=before['context'];target=saved['dialog_url']
+        if not route(target) or not re.fullmatch(r'https://(?:vk\.ru|vk\.com)/im(?:/convo/[0-9]{1,20})?/?(?:\?entrypoint=list_all)?',before['url']):return fail('contact_route_not_verified')
+        def identity(url,stage):
+            args=[url,saved['owner_profile'],saved['recipient_profile'],stage]
+            expression=CONTACT_IDENTITY_SCRIPT+'('+','.join(json.dumps(x) for x in args)+')'
+            raw=client.call('script.evaluate',{'expression':expression,'target':{'context':context},'awaitPromise':False,'resultOwnership':'none'})
+            value=raw.get('result',{}).get('value')
+            if raw.get('type')!='success' or not isinstance(value,str) or len(value)>4000:return None
+            result=json.loads(value)
+            return result if isinstance(result,dict) and result.get('ok') is True else None
+        if identity(before['url'],'before')!={'ok':True,'owner_verified':True}:return fail('owner_profile_not_verified')
+        if before['url']!=target:
+            navigated=client.call('browsingContext.navigate',{'context':context,'url':target,'wait':'interactive'})
+            if navigated.get('url')!=target:return fail('contact_navigation_not_verified')
+        for _ in range(4):
+            now=current()
+            if now.get('context')!=context or now.get('url')!=target:return fail('contact_navigation_not_verified')
+            proof=identity(target,'after')
+            if proof and set(proof)=={'ok','owner_verified','recipient_verified','conversation'} and proof['owner_verified'] is True and proof['recipient_verified'] is True and isinstance(proof['conversation'],str) and 0<len(proof['conversation'])<=200:
+                actual=execute(client,{'action':'current_dialog'})
+                if actual.get('ok') and actual.get('dialog_url')==target and actual.get('conversation')==proof['conversation']:
+                    return dict(ok=True,scope='owner_saved_contact_opened_only',conversation=proof['conversation'],dialog_url=target,owner_profile=saved['owner_profile'],recipient_profile=saved['recipient_profile'],account_identity_verified=True,recipient_profile_verified=True,send_authorized=False)
+            time.sleep(.3)
+        return fail('saved_recipient_not_verified')
+    except Exception:return fail('contact_open_unverified')

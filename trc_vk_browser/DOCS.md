@@ -1,6 +1,6 @@
 # Demo upgrade of the existing repository app
 
-Keep the existing `trc_vk_browser` app installed. Back it up with data before updating. Refresh the Supervisor app catalog, then update the existing repository app to 0.1.27. The local app identity `local_trc_vk_browser` is separate and will not receive this repository update. Do not remove local apps or transfer profiles without an explicit migration plan.
+Keep the existing `trc_vk_browser` app installed. Back it up with data before updating. Refresh the Supervisor app catalog, then update the existing repository app to 0.1.28. The local app identity `local_trc_vk_browser` is separate and will not receive this repository update. Do not remove local apps or transfer profiles without an explicit migration plan.
 
 Profile `/data/browser/profile`, app config mapping, option schema, Ingress, architecture and privilege defaults match 0.1.13.2. Actual profile persistence, legacy journal lookup and migration are unverified on HA. Keep Protection Mode enabled. Do not expose credentials or change bridge permissions. Existing experimental send controls are retired; only status lookup of an existing legacy record is supported. Native VK can be used manually. Document preparation is local and limited to 5 MiB TXT/PDF; automated live upload, retry and send remain disabled.
 
@@ -15,3 +15,6 @@ Open the intended dialog in the native Firefox profile; confirm exact URL and th
 
 ## 0.1.27 autonomous dialog search
 Use Find and open dialog with a search query and exact expected display name. The owner-only command checks a unique supported VK search control/field, enters the query, waits for stable rendered candidates and refuses ambiguous or partial matches. It clicks a single supported result and verifies the opened title and route. This is navigation only; independent profile verification and explicit confirmed text send remain separate. Rendered results are not necessarily complete; unknown live layouts fail closed. No changes to bridge or storage.
+
+## 0.1.28 contact selection
+Use Show matches with the exact displayed name. The panel shows available profile identifiers, avatars, verified last-message date and preferred result. Unknown details are not fabricated. Choose a supported candidate, confirm the numeric owner profile and alias binding, and save to the local address book. Lookup and Open saved contact are owner-only. The latter verifies the live owner and recipient before navigation is confirmed. A preferred result is advisory, not send authorization. The separate confirmed text-send operation remains required. Chat-side integration and live selector validation remain pending.

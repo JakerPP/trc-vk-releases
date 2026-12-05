@@ -2,7 +2,7 @@
 // Only dialog navigation: never edit composer, upload or submit messages.
 function recipientSearch(action,request,doc=document,win=window){
   const fail=error=>({ok:false,error});
-  if(!['inspect','open_search','set_query','candidates','open_match'].includes(action)||
+  if(!['inspect','open_search','set_query','candidates','details','open_match'].includes(action)||
     typeof request?.query!=='string'||!request.query.trim()||request.query.length>200||
     typeof request?.conversation!=='string'||!request.conversation.trim()||request.conversation.length>200||
     request.url!==win.location.href)return fail('search_context_not_verified');
@@ -70,6 +70,51 @@ function recipientSearch(action,request,doc=document,win=window){
     if(label===request.conversation)matches.push({row,title:titles[0]});
   }
   if(action==='candidates')return {ok:true,scope:'rendered_search_candidates_only',labels:labels.slice(0,25),exact_count:matches.length,complete:false,send_authorized:false};
+  if(action==='details'){
+    const routeOf=href=>{
+      try{const x=new URL(href,u.origin);
+        if(x.origin!==u.origin||x.username||x.password||x.hash||!['','?entrypoint=list_all'].includes(x.search)||!/^\/im\/convo\/[0-9]{1,20}$/.test(x.pathname))return null;
+        return x.href;
+      }catch{return null;}
+    };
+    const profileOf=href=>{
+      try{const x=new URL(href,u.origin);
+        return x.origin===u.origin&&!x.username&&!x.password&&!x.search&&!x.hash&&/^\/id[1-9][0-9]{0,19}$/.test(x.pathname)?x.pathname:null;
+      }catch{return null;}
+    };
+    const imageOf=src=>{
+      try{const x=new URL(src);
+        return x.protocol==='https:'&&!x.username&&!x.password&&!x.hash&&!x.port&&x.href.length<=1500&&
+          /^(?:[a-z0-9-]+\.)*(?:userapi\.com|vkuserphoto\.ru|vk-cdn\.net)$/.test(x.hostname)?x.href:null;
+      }catch{return null;}
+    };
+    const unique=items=>{const xs=[...new Set(items.filter(Boolean))];return xs.length===1?xs[0]:null;};
+    const output=[];
+    for(const {row,title} of matches){
+      const opens=all(row,'.SearchResult__open').filter(e=>e.closest('.SearchResult')===row&&inPane(e));
+      const route=opens.length===1&&opens[0].matches('a[href]')?routeOf(opens[0].getAttribute('href')):null;
+      const profile=unique(all(row,'.SearchResult__avatar a[href],a.SearchResult__avatar[href],.SearchResult__title a[href],a.SearchResult__title[href]').filter(e=>e.closest('.SearchResult')===row).map(e=>profileOf(e.getAttribute('href'))));
+      const images=all(row,'.SearchResult__avatar img,img.SearchResult__avatar,.vkuiAvatar__host img').filter(e=>e.closest('.SearchResult')===row);
+      const avatar=images.length===1?imageOf(images[0].currentSrc||images[0].src):null;
+      // Only explicit last-message datetime within an independently route-matched
+      // dialog-list row. Never infer from the order of search results or text.
+      let last=null;
+      if(route){
+        const peers=all(pane,'.ConvoListItem').filter(e=>!e.closest('.SearchResult')&&
+          all(e,'a[href]').some(a=>routeOf(a.getAttribute('href'))===route));
+        if(peers.length===1){
+          const times=all(peers[0],'.ConvoListItem__date time[datetime],time.ConvoListItem__date[datetime]');
+          const preview=all(peers[0],'.ConvoListItem__message,.ConvoListItem__text');
+          if(times.length===1&&preview.length&&preview.some(e=>e.textContent.trim())){
+            const t=times[0].getAttribute('datetime');
+            if(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,3})?(?:Z|[+-]\d\d:\d\d)$/.test(t)&&Number.isFinite(Date.parse(t)))last=new Date(t).toISOString();
+          }
+        }
+      }
+      output.push({conversation:request.conversation,profile_path:profile,dialog_url:route,avatar_url:avatar,last_message_at:last,visible:vis(row)&&vis(title)});
+    }
+    return {ok:true,scope:'rendered_recipient_details_only',candidates:output,complete:false,send_authorized:false};
+  }
   if(matches.length!==1)return fail(matches.length?'ambiguous_recipient':'recipient_not_found');
   const {row,title}=matches[0];
   if(!vis(row)||!vis(title)||!inPane(row))return fail('recipient_not_visible');

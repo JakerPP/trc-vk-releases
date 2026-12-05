@@ -1,7 +1,7 @@
 'use strict';
 
 function readingSummary(action, data) {
-  const supported = ['status','owner_text_preflight','owner_structured_history','owner_send_text','owner_send_status','owner_find_dialog','check_marker','read_visible_dialog','read_history','search_history','current_dialog','inspect_sent_marker','inspect_dialog','read_vk_search_results','read_vk_search_candidates','list_visible_dialogs','owner_test_status','inspect_attachment','document_job_status','document_job_cancel'];
+  const supported = ['status','owner_text_preflight','owner_structured_history','owner_send_text','owner_send_status','owner_find_dialog','owner_recipient_details','owner_contact_lookup','owner_contact_save','owner_contact_open','check_marker','read_visible_dialog','read_history','search_history','current_dialog','inspect_sent_marker','inspect_dialog','read_vk_search_results','read_vk_search_candidates','list_visible_dialogs','owner_test_status','inspect_attachment','document_job_status','document_job_cancel'];
   if (!supported.includes(action)) return '';
   if (action === 'owner_send_text' || action === 'owner_send_status') {
     if(!data||data.automatic_retry_allowed!==false||data.delivery_confirmed!==false)return 'Результат не подтверждён. Не повторяйте отправку; проверьте журнал.';
@@ -11,6 +11,9 @@ function readingSummary(action, data) {
     return 'Отправка не подтверждена. Проверьте код ошибки, журнал и черновик; не повторяйте автоматически.';
   }
   if (!data || typeof data !== 'object' || data.ok !== true) return 'Проверка не подтверждена. Подробности в JSON ниже.';
+  if(action==='owner_recipient_details')return data.scope==='recipient_choices_only'?'Кандидаты: '+data.candidates.length+'. Проверьте имя, аватар и последние сообщения.':'Данные кандидатов не подтверждены.';
+  if(action==='owner_contact_open')return data.scope==='owner_saved_contact_opened_only'?'Сохранённый контакт открыт, профиль совпал. Отправка не выполнялась.':'Сохранённый диалог не подтверждён.';
+  if(action==='owner_contact_lookup'||action==='owner_contact_save')return 'Локальная адресная книга: '+(data.scope==='owner_contact_book_only'?'запись подтверждена':'результат не подтверждён');
   if(action==='owner_find_dialog')return data.scope==='owner_dialog_opened_only'&&data.send_authorized===false?'Диалог открыт. Профиль получателя ещё нужно подтвердить перед отправкой.':'Поиск не подтверждён.';
   if (action === 'owner_text_preflight') return data.scope==='owner_text_preflight_only'&&data.send_authorized===false&&data.account_profile_matches===true&&data.recipient_profile_matches===true ? 'Профили совпали. Черновик пуст: '+(data.draft_empty?'да':'нет')+'. Совпадение в истории: '+(data.duplicate_visible?'есть':'нет')+'. Вложение: '+(data.attachment_present?'есть':'нет')+'. Отправка не выполнялась.' : 'Условия отправки не подтверждены.';
   if (action === 'owner_structured_history') return data.scope==='structured_visible_history_only'&&Array.isArray(data.messages)&&data.complete===false ? 'Прочитано видимых сообщений: '+data.messages.length+'. Полная история и принадлежность аккаунта не подтверждены.' : 'История не подтверждена.';
@@ -102,6 +105,41 @@ async function command(request) {
     });
     const data = await response.json();
     result.textContent = JSON.stringify(data, null, 2);
+    const choices=document.getElementById('recipient-choices');
+    if(choices){
+      choices.replaceChildren();
+      if(request.action==='owner_recipient_details'&&data.ok===true&&data.scope==='recipient_choices_only'&&data.send_authorized===false&&Array.isArray(data.candidates)){
+        data.candidates.forEach((candidate,i)=>{
+          const card=document.createElement('div');
+          const title=document.createElement('strong');
+          title.textContent=(i+1)+'. '+candidate.conversation+(data.preferred_index===i?' — последняя подтверждённая переписка':'');
+          card.append(title);
+          if(typeof candidate.avatar_url==='string'){
+            try{const u=new URL(candidate.avatar_url);if(u.protocol==='https:'&&!u.username&&!u.password&&!u.port&&/^(?:[a-z0-9-]+\.)*(?:userapi\.com|vkuserphoto\.ru|vk-cdn\.net)$/.test(u.hostname)){
+              const img=document.createElement('img');img.src=u.href;img.alt='Аватар';img.width=64;img.height=64;img.referrerPolicy='no-referrer';card.append(img);
+            }}catch{}
+          }
+          const details=document.createElement('p');
+          details.textContent='VK ID: '+(candidate.profile_path||'не подтверждён')+'; последнее сообщение: '+(candidate.last_message_at||'не подтверждено');
+          card.append(details);
+          if(candidate.visible===true&&typeof candidate.profile_path==='string'&&typeof candidate.dialog_url==='string'){
+            const select=document.createElement('button');select.type='button';select.textContent='Выбрать контакт';
+            select.addEventListener('click',()=>{
+              const book=document.getElementById('contact-book');
+              if(!book)return;
+              book.elements.alias.value=request.conversation;
+              book.elements.recipient_profile.value=candidate.profile_path;
+              book.elements.conversation.value=candidate.conversation;
+              book.elements.dialog_url.value=candidate.dialog_url;
+              book.elements.confirmed.checked=false;
+              book.scrollIntoView({block:'nearest'});
+            });
+            card.append(select);
+          }
+          choices.append(card);
+        });
+      }
+    }
     summary.textContent = response.ok ? readingSummary(request.action, data) : 'Home Assistant вернул HTTP ' + response.status + '. Проверка не подтверждена.';
   } catch {
     result.textContent = 'Не удалось получить ответ от Home Assistant.';
@@ -227,7 +265,18 @@ document.getElementById('text-send-status')?.addEventListener('submit',event=>{
 document.getElementById('find-dialog')?.addEventListener('submit',event=>{
   event.preventDefault();
   const f=new FormData(event.currentTarget);
-  command({action:'owner_find_dialog',query:f.get('query').trim(),conversation:f.get('conversation').trim()});
+  command({action:event.submitter?.value==='details'?'owner_recipient_details':'owner_find_dialog',query:f.get('query').trim(),conversation:f.get('conversation').trim()});
+});
+document.getElementById('contact-book')?.addEventListener('submit',event=>{
+  event.preventDefault();
+  const f=new FormData(event.currentTarget),choice=event.submitter?.value;
+  const request={action:choice==='save'?'owner_contact_save':choice==='open'?'owner_contact_open':'owner_contact_lookup',owner_profile:f.get('owner_profile').trim(),alias:f.get('alias').trim()};
+  if(choice==='save'){
+    if(!f.get('confirmed')){summary.textContent='Подтвердите выбранный VK ID.';return;}
+    Object.assign(request,{recipient_profile:f.get('recipient_profile').trim(),conversation:f.get('conversation').trim(),dialog_url:f.get('dialog_url').trim(),confirmed:true});
+    if(!window.confirm('Сохранить выбранный профиль '+request.recipient_profile+' как '+request.alias+'?'))return;
+  }
+  command(request);
 });
 document.getElementById('vk-search').addEventListener('submit', (event) => {
   event.preventDefault();

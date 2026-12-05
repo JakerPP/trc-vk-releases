@@ -1,3 +1,10 @@
+# 0.1.28 — Recipient choices and local contacts demo
+
+- Read-only candidate detail cards and verified recency preference; numeric profile deduplication with conflict checks.
+- Persistent owner-scoped aliases, explicit contact confirmation, lookup and verified saved-contact navigation.
+- Preserve existing app identity, profile, permissions and send journal; no automatic send from candidate selection.
+- Source bb083616da2a0a0fa603ce336cc8ae9777acc230, CI 47498188061. Live validation pending.
+
 # 0.1.27 — Autonomous dialog search demo
 
 - Owner-only exact-name find/open command and panel form; bounded search entry, candidate checks and post-navigation verification.

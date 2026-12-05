@@ -2,13 +2,13 @@
 <html lang="ru">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>TRC VK Messenger — 0.1.27 Demo</title>
-<script src="control.js?v=0.1.27" defer></script>
+<title>TRC VK Messenger — 0.1.28 Demo</title>
+<script src="control.js?v=0.1.28" defer></script>
 <body>
   <main>
     <h1>TRC VK Messenger</h1>
-    <p id="release-version"><strong>Release 0.1.27 · DEMO</strong></p>
-    <p>Панель v0.1.27 · Автоматический поиск и экспериментальная отправка текста</p>
+    <p id="release-version"><strong>Release 0.1.28 · DEMO</strong></p>
+    <p>Панель v0.1.28 · Выбор получателя и адресная книга</p>
     <p><a id="open-browser" href="vnc.html">Открыть Firefox</a></p>
     <button id="status" type="button">Проверить соединение с Firefox</button>
     <button id="diagnose" type="button">Диагностика элементов VK</button>
@@ -57,7 +57,21 @@
       <p><label>Поисковый запрос <input name="query" required maxlength="200" autocomplete="off"></label></p>
       <p><label>Точное имя получателя <input name="conversation" required maxlength="200" autocomplete="off"></label></p>
       <button type="submit">Найти и открыть диалог</button>
+      <button type="submit" value="details">Показать совпадения</button>
+      <div id="recipient-choices" aria-live="polite"></div>
       <p>Открывается только одно точное совпадение среди отображённых результатов. Отправка не выполняется.</p>
+    </form>
+    <form id="contact-book">
+      <h2>Локальная адресная книга</h2>
+      <p><label>Мой числовой VK профиль <input name="owner_profile" required pattern="/id[1-9][0-9]{0,19}" maxlength="23" autocomplete="off"></label></p>
+      <p><label>Псевдоним контакта <input name="alias" required maxlength="200" autocomplete="off"></label></p>
+      <p><label>Профиль получателя <input name="recipient_profile" pattern="/id[1-9][0-9]{0,19}" maxlength="23" autocomplete="off"></label></p>
+      <p><label>Имя диалога <input name="conversation" maxlength="200" autocomplete="off"></label></p>
+      <p><label>Адрес диалога <input name="dialog_url" type="url" maxlength="512" autocomplete="off"></label></p>
+      <p><label><input type="checkbox" name="confirmed"> Подтверждаю связь псевдонима и выбранного профиля VK.</label></p>
+      <button type="submit" value="lookup">Найти сохранённый контакт</button>
+      <button type="submit" value="open">Открыть сохранённый контакт</button>
+      <button type="submit" value="save">Запомнить выбранный контакт</button>
     </form>
     <form id="vk-search">
       <p><label>Запрос для открытого поля VK <input name="query" required maxlength="200" autocomplete="off"></label>
