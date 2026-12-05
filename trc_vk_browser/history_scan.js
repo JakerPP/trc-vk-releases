@@ -46,7 +46,7 @@ function readStructuredHistory(expected,expectedURL,doc=document,win=window){
   const fail=error=>({ok:false,error});
   if(typeof expected!=='string'||!expected.trim()||expected.length>200||typeof expectedURL!=='string'||expectedURL!==win.location.href)return fail('dialog_identity_not_verified');
   let url;try{url=new URL(expectedURL);}catch{return fail('dialog_identity_not_verified');}
-  if(!['https://vk.ru','https://vk.com'].includes(url.origin)||!/^\/im\/convo\/\d+$/.test(url.pathname)||url.hash)return fail('dialog_identity_not_verified');
+  if(!['https://vk.ru','https://vk.com'].includes(url.origin)||!/^\/im\/convo\/\d+$/.test(url.pathname)||url.hash||url.username||url.password||!['','?entrypoint=list_all'].includes(url.search))return fail('dialog_identity_not_verified');
   const visible=e=>{
     if(!e?.isConnected||!e.getClientRects().length)return false;
     let r=e.getBoundingClientRect(),left=Math.max(0,r.left),right=Math.min(win.innerWidth,r.right),top=Math.max(0,r.top),bottom=Math.min(win.innerHeight,r.bottom);

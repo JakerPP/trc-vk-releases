@@ -1,3 +1,10 @@
+# 0.1.25 — Demo reading regression fixes
+
+- Accept the exact observed optional entrypoint=list_all query for structured visible history; no URL normalization or send-guard relaxation.
+- Recognize the class-based VK history in ordinary reads without a marker; five browser regressions cover correct title, wrong title, ambiguous panes, hidden pane and composer exclusion.
+- CI 47489706422 passed on bcc191794e373194bf157e35b35a9adb9f2126be.
+- Same app identity and profile path. Live automatic sending remains disabled. Actual 0.1.25 HA runtime validation pending.
+
 # 0.1.24 — Demo structured reading and text preflight
 
 - Owner-only structured visible history with bounded author labels, text and emoji; no full-history or delivery claim.

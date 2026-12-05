@@ -85,7 +85,7 @@ def owner_structured_history(client,request):
     if not isinstance(request,dict) or set(request)!={'action','conversation','dialog_url'} or request['action']!='owner_structured_history':
         return fail('invalid_request')
     label,url=request['conversation'],request['dialog_url']
-    if not isinstance(label,str) or not label.strip() or len(label)>200 or any(ord(c)<32 for c in label) or not isinstance(url,str) or not re.fullmatch(r'https://(?:vk\.ru|vk\.com)/im/convo/[0-9]{1,20}',url):
+    if not isinstance(label,str) or not label.strip() or len(label)>200 or any(ord(c)<32 for c in label) or not isinstance(url,str) or not re.fullmatch(r'https://(?:vk\.ru|vk\.com)/im/convo/[0-9]{1,20}(?:\?entrypoint=list_all)?',url):
         return fail('invalid_request')
     try:
         rows=client.call('browsingContext.getTree',{'maxDepth':0}).get('contexts',[])

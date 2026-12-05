@@ -211,7 +211,7 @@ READ_SCRIPT = r'''(function(expected, marker = null, historyMode = null, query =
     }
     let logs=historyMode===null ? Array.from(document.querySelectorAll('[role=log]')).filter(visible) : [];
     let vkHistory=false;
-    if(logs.length===0 && (marker !== null || historyMode !== null)){
+    if(logs.length===0){
       const selector=['identity','inspect','current','prepare_draft'].includes(historyMode) ? '.ConvoHistory__flow' :
         '.ConvoHistory__flow .ConvoHistory__messageBlock .ConvoHistory__messageWrapper .ConvoMessageWithoutBubble';
       logs=Array.from(document.querySelectorAll('.ConvoHistory__content'))
