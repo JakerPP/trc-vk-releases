@@ -16,7 +16,7 @@ from browser_gate import BrowserGate
 from document_intake import DocumentIntake, MAX_INTAKE_BODY
 from recovery_owner import OwnerRecoveryCommands, ACTIONS as DOCUMENT_JOB_ACTIONS
 from attachment_preview import inspect_attachment
-from live_text import owner_text_preflight, owner_structured_history
+from live_text import owner_text_preflight, owner_structured_history, owner_send_text, owner_send_status, validate as validate_send
 from legacy_test_status import ACTIONS as LEGACY_ACTIONS, dispatch as legacy_dispatch
 
 SOCKET = "/run/trc-vk/control.sock"
@@ -155,6 +155,17 @@ def dispatch(request, bidi=Bidi):
 
 
 def dispatch_owner(request, bidi=Bidi):
+    if isinstance(request, dict) and request.get('action') == 'owner_send_status':
+        return owner_send_status(request)
+    if isinstance(request, dict) and request.get('action') == 'owner_send_text':
+        try: validate_send(request)
+        except (ValueError, TypeError):
+            return {"ok":False,"error":"invalid_or_unconfirmed_send_request","automatic_retry_allowed":False,"delivery_confirmed":False}
+        try:
+            with bidi() as client:
+                return owner_send_text(client,request)
+        except Exception:
+            return {"ok":False,"error":"send_result_unverified_check_journal","automatic_retry_allowed":False,"delivery_confirmed":False}
     if isinstance(request, dict) and request.get('action') in ('owner_text_preflight','owner_structured_history'):
         try:
             with bidi() as client:

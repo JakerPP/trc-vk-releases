@@ -1,3 +1,11 @@
+# 0.1.26 — Experimental owner-only text send
+
+- Add explicit owner Ingress text-send and status commands, confirmation and journal lookup in panel.
+- Verify exact observed route, account and recipient profile evidence, empty composer, absence of attachments and matching visible text, then reserve and click once; no automatic retry.
+- Isolated Firefox live-shape tests and durable replay checks passed; no real VK send yet.
+- Existing app identity, profile and permissions unchanged; live account/recipient UI compatibility remains unverified.
+- Source 17d686bfbee4d092721d441c42a244288b506c0b, CI 47494031214.
+
 # 0.1.25 — Demo reading regression fixes
 
 - Accept the exact observed optional entrypoint=list_all query for structured visible history; no URL normalization or send-guard relaxation.

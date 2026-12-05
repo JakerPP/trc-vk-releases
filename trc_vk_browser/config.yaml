@@ -1,6 +1,6 @@
 name: "TRC VK Messenger Browser"
-description: "VK Messenger Demo 0.1.25; experimental in-place upgrade"
-version: "0.1.25"
+description: "VK Messenger Demo 0.1.26; experimental in-place upgrade"
+version: "0.1.26"
 slug: trc_vk_browser
 arch:
   - amd64

@@ -1,8 +1,15 @@
 'use strict';
 
 function readingSummary(action, data) {
-  const supported = ['status','owner_text_preflight','owner_structured_history','check_marker','read_visible_dialog','read_history','search_history','current_dialog','inspect_sent_marker','inspect_dialog','read_vk_search_results','read_vk_search_candidates','list_visible_dialogs','owner_test_status','inspect_attachment','document_job_status','document_job_cancel'];
+  const supported = ['status','owner_text_preflight','owner_structured_history','owner_send_text','owner_send_status','check_marker','read_visible_dialog','read_history','search_history','current_dialog','inspect_sent_marker','inspect_dialog','read_vk_search_results','read_vk_search_candidates','list_visible_dialogs','owner_test_status','inspect_attachment','document_job_status','document_job_cancel'];
   if (!supported.includes(action)) return '';
+  if (action === 'owner_send_text' || action === 'owner_send_status') {
+    if(!data||data.automatic_retry_allowed!==false||data.delivery_confirmed!==false)return 'Результат не подтверждён. Не повторяйте отправку; проверьте журнал.';
+    if(data.state==='observed'&&data.history_observed===true)return 'Сообщение обнаружено в исходящей истории. Доставка сервером отдельно не подтверждена. Повтор запрещён.';
+    if(['attempting','uncertain','attempting_or_terminal'].includes(data.state)||data.clicked===null||data.click_invoked===true)return 'Результат неоднозначен. Повтор запрещён; проверьте историю VK и статус операции.';
+    if(data.state==='prepared')return 'Операция подготовлена, подтверждённой попытки отправки нет.';
+    return 'Отправка не подтверждена. Проверьте код ошибки, журнал и черновик; не повторяйте автоматически.';
+  }
   if (!data || typeof data !== 'object' || data.ok !== true) return 'Проверка не подтверждена. Подробности в JSON ниже.';
   if (action === 'owner_text_preflight') return data.scope==='owner_text_preflight_only'&&data.send_authorized===false&&data.account_profile_matches===true&&data.recipient_profile_matches===true ? 'Профили совпали. Черновик пуст: '+(data.draft_empty?'да':'нет')+'. Совпадение в истории: '+(data.duplicate_visible?'есть':'нет')+'. Вложение: '+(data.attachment_present?'есть':'нет')+'. Отправка не выполнялась.' : 'Условия отправки не подтверждены.';
   if (action === 'owner_structured_history') return data.scope==='structured_visible_history_only'&&Array.isArray(data.messages)&&data.complete===false ? 'Прочитано видимых сообщений: '+data.messages.length+'. Полная история и принадлежность аккаунта не подтверждены.' : 'История не подтверждена.';
@@ -204,9 +211,18 @@ document.getElementById('text-preflight')?.addEventListener('submit', event => {
   event.preventDefault();
   const f=new FormData(event.currentTarget);
   if(!f.get('confirmed'))return;
-  command({action:'owner_text_preflight',operation_id:f.get('operation_id').trim(),conversation:f.get('conversation').trim(),dialog_url:f.get('dialog_url').trim(),text:f.get('text'),owner_profile:f.get('owner_profile').trim(),recipient_profile:f.get('recipient_profile').trim(),confirmed:true});
+  const action=event.submitter?.value==='send'?'owner_send_text':'owner_text_preflight';
+  const request={action,operation_id:f.get('operation_id').trim(),conversation:f.get('conversation').trim(),dialog_url:f.get('dialog_url').trim(),text:f.get('text'),owner_profile:f.get('owner_profile').trim(),recipient_profile:f.get('recipient_profile').trim(),confirmed:true};
+  if(new TextEncoder().encode(JSON.stringify(request)).length>2048||new TextEncoder().encode(request.text).length>1000){summary.textContent='Текст слишком длинный для одной операции.';return;}
+  if(action==='owner_send_text'&&!window.confirm('Отправить одно сообщение в VK?\nПолучатель: '+request.conversation+'\nПрофиль: '+request.recipient_profile+'\nТекст: '+request.text+'\nОперация: '+request.operation_id+'\nНе повторяйте при неопределённом результате.'))return;
+  command(request);
 });
 
+document.getElementById('text-send-status')?.addEventListener('submit',event=>{
+  event.preventDefault();
+  const operation_id=new FormData(event.currentTarget).get('operation_id').trim();
+  if(/^[A-Za-z0-9_-]{16,128}$/.test(operation_id))command({action:'owner_send_status',operation_id});
+});
 document.getElementById('vk-search').addEventListener('submit', (event) => {
   event.preventDefault();
   const choice = event.submitter?.value;

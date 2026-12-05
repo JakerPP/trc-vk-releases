@@ -2,13 +2,13 @@
 <html lang="ru">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>TRC VK Messenger — 0.1.25 Demo</title>
-<script src="control.js?v=0.1.25" defer></script>
+<title>TRC VK Messenger — 0.1.26 Demo</title>
+<script src="control.js?v=0.1.26" defer></script>
 <body>
   <main>
     <h1>TRC VK Messenger</h1>
-    <p id="release-version"><strong>Release 0.1.25 · DEMO</strong></p>
-    <p>Панель v0.1.25 · Исправленное чтение истории и проверка отправки без отправки</p>
+    <p id="release-version"><strong>Release 0.1.26 · DEMO</strong></p>
+    <p>Панель v0.1.26 · Экспериментальная отправка текста</p>
     <p><a id="open-browser" href="vnc.html">Открыть Firefox</a></p>
     <button id="status" type="button">Проверить соединение с Firefox</button>
     <button id="diagnose" type="button">Диагностика элементов VK</button>
@@ -34,8 +34,8 @@
         <button type="submit" value="inspect-receipt">Исследовать отправленное тестовое сообщение</button></p>
     </form>
     <section aria-labelledby="text-preflight-title">
-      <h2 id="text-preflight-title">Проверка отправки текста (без отправки)</h2>
-      <p>Укажите точный открытый диалог и пути профилей VK, например /id… . Проверка только читает интерфейс; не вводит текст и не нажимает «Отправить».</p>
+      <h2 id="text-preflight-title">Отправка текста · экспериментальная</h2>
+      <p>Укажите точный открытый диалог и пути профилей VK, например /id… . Проверка только читает интерфейс. Отправка требует отдельного подтверждения, пустого редактора и совпадения профилей. Сохраните идентификатор операции: при неопределённом результате не повторяйте отправку.</p>
       <form id="text-preflight">
         <p><label>Операция <input name="operation_id" required minlength="16" maxlength="128" pattern="[A-Za-z0-9_-]{16,128}"></label></p>
         <p><label>Диалог <input name="conversation" required maxlength="200"></label></p>
@@ -44,7 +44,12 @@
         <p><label>Профиль получателя <input name="recipient_profile" required maxlength="101" autocomplete="off"></label></p>
         <p><label>Текст для проверки <input name="text" required maxlength="500" autocomplete="off"></label></p>
         <p><label><input name="confirmed" type="checkbox" required> Подтверждаю выбранный аккаунт, получателя и текст для проверки.</label></p>
-        <button type="submit">Проверить условия отправки</button>
+        <button type="submit" value="preflight">Проверить условия отправки</button>
+        <button type="submit" value="send">Отправить одно сообщение</button>
+      </form>
+      <form id="text-send-status">
+        <p><label>Идентификатор операции отправки <input name="operation_id" required minlength="16" maxlength="128" pattern="[A-Za-z0-9_-]{16,128}"></label>
+        <button type="submit">Проверить журнал отправки</button></p>
       </form>
     </section>
     <form id="vk-search">

@@ -4,12 +4,11 @@ No automatic retry; all operations share the existing owner BrowserGate.
 """
 import json
 import re
-import hashlib
 from pathlib import Path
 from dataclasses import asdict
 from bidi_fixture_text import BidiFixtureTextAdapter
 from send_coordinator import Request,execute_send
-from send_journal import Journal
+from send_journal import Journal, check_id
 from vk_readonly import messenger_url
 
 ROOT=Path(__file__).resolve().parent
@@ -20,9 +19,14 @@ def fail(error):
 def validate(request):
     if not isinstance(request,dict) or set(request)!={'action','operation_id','dialog_url','conversation','text','owner_profile','recipient_profile','confirmed'} or request['action']!='owner_send_text' or request['confirmed'] is not True:
         raise ValueError('explicit_confirmation_required')
-    r=Request(request['operation_id'],request['dialog_url'],request['conversation'],request['text'])
+    url=request['dialog_url']
+    m=re.fullmatch(r'https://(?:vk\.ru|vk\.com)(/im/convo/[0-9]{1,20})(?:\?entrypoint=list_all)?',url) if isinstance(url,str) else None
+    if not m:raise ValueError('invalid_target')
+    # Stable journal key across the two supported host aliases and the optional
+    # list_all provenance query. The adapter still verifies the exact live URL.
+    r=Request(request['operation_id'],'https://vk.ru'+m.group(1),request['conversation'],request['text'])
     r.validate()
-    if len(r.message)>1000 or any(ord(c)<32 or ord(c)==127 for c in r.message) or any(ord(c)<32 for c in r.conversation):
+    if len(r.message)>500 or len(r.message.encode('utf-8'))>1000 or any(ord(c)<32 or ord(c)==127 for c in r.message) or any(ord(c)<32 for c in r.conversation):
         raise ValueError('invalid_text')
     profiles={k:request[k+'_profile'] for k in ('owner','recipient')}
     if any(not isinstance(v,str) or not PROFILE.fullmatch(v) or v in ('/.','/..') for v in profiles.values()) or profiles['owner']==profiles['recipient']:
@@ -30,8 +34,8 @@ def validate(request):
     return r,profiles
 
 class LiveTextAdapter(BidiFixtureTextAdapter):
-    def __init__(self,client,r,profiles):
-        self.client=client;self.request=r;self.url=r.target;self.context=None;self.clicked=False;self.profiles=profiles
+    def __init__(self,client,r,profiles,observed_url):
+        self.client=client;self.request=r;self.url=observed_url;self.context=None;self.clicked=False;self.profiles=profiles
         self.source='\n'.join((ROOT/name).read_text(encoding='utf-8') for name in ('history_scan.js','conversation_evidence.js','live_text_dom.js'))
     def _context(self):
         rows=self.client.call('browsingContext.getTree',{'maxDepth':0}).get('contexts',[])
@@ -44,7 +48,7 @@ class LiveTextAdapter(BidiFixtureTextAdapter):
     def _call(self,action,request):
         if request!=self.request or action not in ('snapshot','draft','click'):raise RuntimeError('binding_changed')
         ctx=self._context()
-        expr='(()=>{if(location.href!=='+json.dumps(self.url)+')return null;'+self.source+'\nreturn JSON.stringify(liveTextCommand('+json.dumps(action)+','+json.dumps(asdict(request))+','+json.dumps(self.profiles)+'));})()'
+        expr='(()=>{if(location.href!=='+json.dumps(self.url)+')return null;'+self.source+'\nreturn JSON.stringify(liveTextCommand('+json.dumps(action)+','+json.dumps(asdict(request))+','+json.dumps(self.profiles)+',document,window,'+json.dumps(self.url)+'));})()'
         if action=='click':
             if self.clicked:raise RuntimeError('click_already_invoked')
             self.clicked=True
@@ -59,22 +63,33 @@ class LiveTextAdapter(BidiFixtureTextAdapter):
 def owner_send_text(client,request,root=Path('/data/browser')):
     try:r,profiles=validate(request)
     except (ValueError,TypeError):return fail('invalid_or_unconfirmed_send_request')
-    # Use a single private journal per owner profile, not per operation or recipient.
-    # All aliases must be verified by the same unique self-profile link.
-    account=hashlib.sha256(profiles['owner'].encode('utf-8')).hexdigest()
+    # A single installation journal conservatively prevents an unresolved
+    # operation from being retried under a different profile alias.
     try:
-        folder=Path(root)/'text-send-v1'
+        folder=Path(root)/'text-send-v2'
         folder.mkdir(mode=0o700,exist_ok=True)
         if not Journal._private(folder,True):return fail('unsafe_journal_directory')
-        return execute_send(Journal(folder/account),LiveTextAdapter(client,r,profiles),r)
+        return execute_send(Journal(folder),LiveTextAdapter(client,r,profiles,request['dialog_url']),r)
     except Exception:
         return fail('send_result_unverified_check_journal')
+
+def owner_send_status(request,root=Path('/data/browser')):
+    if not isinstance(request,dict) or set(request)!={'action','operation_id'} or request.get('action')!='owner_send_status':
+        return fail('invalid_status_request')
+    try:
+        check_id(request['operation_id'])
+        folder=Path(root)/'text-send-v2'
+        if not folder.exists():return fail('operation_not_found')
+        if not Journal._private(folder,True) or not Journal._private(folder/'send-operations-v1.sqlite3'):
+            return fail('unsafe_journal_storage')
+        return dict(Journal(folder).status(request['operation_id']),scope='owner_text_send_status_only')
+    except Exception:return fail('journal_status_unverified')
 
 def owner_text_preflight(client,request):
     if not isinstance(request,dict) or request.get('action')!='owner_text_preflight':return fail('invalid_request')
     try:
         r,profiles=validate(dict(request,action='owner_send_text'))
-        s=LiveTextAdapter(client,r,profiles).snapshot(r)
+        s=LiveTextAdapter(client,r,profiles,request['dialog_url']).snapshot(r)
         from send_coordinator import checked
         if not checked(s,r):return fail('preflight_not_verified')
         return dict(ok=True,scope='owner_text_preflight_only',draft_empty=s.draft=='',duplicate_visible=s.matching_messages!=0,attachment_present=s.attachment_present,account_profile_matches=True,recipient_profile_matches=True,send_authorized=False,delivery_confirmed=False)

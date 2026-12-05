@@ -1,9 +1,9 @@
 'use strict';
 // Strict live owner-bound text adapter. Unknown account/navigation layout fails closed.
-function liveTextCommand(action,r,profiles,doc=document,win=window){
+function liveTextCommand(action,r,profiles,doc=document,win=window,observedURL=r?.target){
   const reject=error=>({ok:false,error});
   if(!r||!['https://vk.ru','https://vk.com'].includes(win.location.origin)||
-    r.target!==win.location.href||!/^\/im\/convo\/[0-9]{1,20}$/.test(win.location.pathname)||win.location.search||win.location.hash||
+    observedURL!==win.location.href||r.target!=='https://vk.ru'+win.location.pathname||!/^\/im\/convo\/[0-9]{1,20}$/.test(win.location.pathname)||!['','?entrypoint=list_all'].includes(win.location.search)||win.location.hash||win.location.username||win.location.password||
     typeof r.conversation!=='string'||!r.conversation||typeof r.message!=='string'||!r.message||r.message.length>1000)
     return reject('request_not_verified');
   const owner=profilePath(profiles?.owner,win.location.origin),recipient=profilePath(profiles?.recipient,win.location.origin);
@@ -51,10 +51,10 @@ function liveTextCommand(action,r,profiles,doc=document,win=window){
   function inspect(){
     if(!current()||!recipientEvidence())return reject('context_changed');
     const inputs=[...comp.querySelectorAll('input[type=file]')];
-    const attachment=!!comp.querySelector('.ComposerAttaches__item,.ConvoMessageWithoutBubble__mediaAttachments,.ConvoComposer__attachment,.ComposerSelecting')||
+    const attachment=!!comp.querySelector('.ComposerAttaches__item,.ConvoMessageWithoutBubble__mediaAttachments,.ConvoComposer__attachment,.ComposerSelecting,[class*="Composer"][class*="Reply"],[class*="Composer"][class*="Forward"],[class*="Composer"][class*="EditMessage"]')||
         inputs.length!==1||inputs[0].files?.length!==0;
     const draft=reconstructMessageText(editor,visible);
-    if(!draft.ok||editor.querySelector('[contenteditable="false"],img,textarea,input'))return reject('editor_text_not_verified');
+    if(!draft.ok||editor.querySelector('[contenteditable="false"],img,textarea,input')||(editor.innerText!==draft.text&&!(draft.text===''&&editor.innerText==='\n'&&editor.textContent==='')))return reject('editor_text_not_verified');
     const rows=[...log.querySelectorAll('.ConvoHistory__flow .ConvoHistory__messageBlock .ConvoHistory__messageWrapper .ConvoMessageWithoutBubble')].filter(visible);
     if(!rows.length||rows.length>250)return reject('history_limit');
     let matches=0,outgoing=0;const ids=new Set();
@@ -83,14 +83,15 @@ function liveTextCommand(action,r,profiles,doc=document,win=window){
   if(action==='draft'){
     if(s.snapshot.draft!=='')return reject('existing_draft');
     editor.focus({preventScroll:true});
-    if(!current()||doc.activeElement!==editor)return reject('focus_not_verified');
+    if(!current()||!recipientEvidence()||doc.activeElement!==editor)return reject('focus_not_verified');
+    const fresh=inspect();if(!fresh.ok||fresh.snapshot.draft!==''||fresh.snapshot.attachment_present||fresh.snapshot.matching_messages!==0)return reject('draft_context_changed');
     const range=doc.createRange();range.selectNodeContents(editor);
     const selection=win.getSelection();selection.removeAllRanges();selection.addRange(range);
     if(!doc.execCommand('insertText',false,r.message))return reject('draft_insert_failed');
     s=inspect();if(!s.ok||s.snapshot.draft!==r.message)return reject('draft_not_verified');
     return {ok:true};
   }
-  if(s.snapshot.draft!==r.message||!s.button||!current())return reject('final_preflight_failed');
+  if(s.snapshot.draft!==r.message||!s.button||!current()||!recipientEvidence())return reject('final_preflight_failed');
   s.button.click(); // single invocation, no automatic retry
   return {ok:true};
 }
