@@ -46,6 +46,9 @@ def find_dialog(client,request):
             if result['ok'] is False:
                 if not re.fullmatch('[a-z_]{1,80}',str(result.get('error',''))):raise ValueError('search_result_not_verified')
                 error=fail(result['error'])
+                if result['error'] in ('search_results_not_verified','search_results_loading'):
+                    reason=result.get('reason')
+                    if reason in ('tab_count','container_count','row_nesting_or_limit','visible_loading_indicator','title_count','title_parts','title_value','row_structure_limit'):error['reason']=reason
                 if result['error']=='candidate_set_changed':
                     for key in ('exact_count','visible_exact_count','rendered_count'):
                         value=result.get(key)
@@ -66,6 +69,7 @@ def find_dialog(client,request):
         stable=None
         consecutive=0
         observed=[]
+        observations=[]
         last=None
         # A delayed search response can transiently show a subset. Require
         # four consecutive identical snapshots across ~2.1 seconds. Reset
@@ -75,6 +79,7 @@ def find_dialog(client,request):
             candidates=command('candidates')
             if not candidates.get('ok'):
                 if candidates.get('error') not in ('search_results_not_verified','search_results_loading'):return candidates
+                observations.append(dict(state='rejected',error=candidates['error'],reason=candidates.get('reason','unknown')))
                 stable=None;consecutive=0
                 continue
             names=candidates.get('labels')
@@ -90,13 +95,14 @@ def find_dialog(client,request):
             key=(signature,count,visible_count,total,tuple(names))
             last=dict(exact_count=count,visible_exact_count=visible_count,rendered_count=total)
             observed.append(count)
+            observations.append(dict(state='accepted',exact_count=count,visible_exact_count=visible_count,rendered_count=total,same_as_previous=stable==key))
             consecutive=consecutive+1 if stable==key else 1
             stable=key
             if consecutive>=4:break
-        else:return dict(fail('candidate_set_unstable'),observed_exact_counts=observed,complete=False,**(last or {}))
+        else:return dict(fail('candidate_set_unstable'),observed_exact_counts=observed,observations=observations,complete=False,**(last or {}))
         if inspecting:
             if count!=request['expected_count'] or visible_count!=count:
-                return dict(fail('candidate_set_changed'),expected_count=request['expected_count'],observed_exact_counts=observed,**last)
+                return dict(fail('candidate_set_changed'),expected_count=request['expected_count'],observed_exact_counts=observed,observations=observations,**last)
         elif not details_only:
             if count>1:return dict(fail('ambiguous_recipient'),**last)
             if count!=1 or visible_count!=1:return dict(fail('recipient_not_uniquely_visible'),**last)
@@ -106,7 +112,7 @@ def find_dialog(client,request):
             rows=details.get('candidates')
             if not isinstance(rows,list) or len(rows)!=count or sum(isinstance(r,dict) and r.get('visible') is True for r in rows)!=visible_count:return dict(fail('candidate_set_changed'),**last)
             resolved=resolve_candidates(details,label)
-            if resolved.get('ok'):resolved.update(last,observed_exact_counts=observed,stable_observations=consecutive)
+            if resolved.get('ok'):resolved.update(last,observed_exact_counts=observed,observations=observations,stable_observations=consecutive)
             return resolved
         opened=command('inspect_match' if inspecting else 'open_match',signature)
         if not opened.get('ok'):return opened

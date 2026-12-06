@@ -1,7 +1,7 @@
 'use strict';
 // Only dialog navigation: never edit composer, upload or submit messages.
 function recipientSearch(action,request,doc=document,win=window){
-  const fail=error=>({ok:false,error});
+  const fail=(error,reason)=>reason?({ok:false,error,reason}):({ok:false,error});
   if(!['inspect','open_search','set_query','candidates','details','inspect_match','open_match'].includes(action)||
     typeof request?.query!=='string'||!request.query.trim()||request.query.length>200||
     typeof request?.conversation!=='string'||!request.conversation.trim()||request.conversation.length>200||
@@ -50,28 +50,28 @@ function recipientSearch(action,request,doc=document,win=window){
   }
   if(input.value!==request.query)return fail('search_query_not_verified');
   const tabs=all(pane,'.SearchTabs__tabPanel .SearchConvoTab').filter(e=>e.closest('.ConvoList')===pane);
-  if(tabs.length!==1)return fail('search_results_not_verified');
+  if(tabs.length!==1)return fail('search_results_not_verified','tab_count');
   const containers=all(tabs[0],'.SearchConvoTab__resultsContainer').filter(e=>e.closest('.SearchConvoTab')===tabs[0]);
-  if(containers.length!==1)return fail('search_results_not_verified');
+  if(containers.length!==1)return fail('search_results_not_verified','container_count');
   const container=containers[0];
   const rows=[...container.querySelectorAll('.SearchResult')];
-  if(rows.length>100||rows.some(e=>e.parentElement.closest('.SearchResult')||e.closest('.SearchConvoTab__resultsContainer')!==container))return fail('search_results_not_verified');
+  if(rows.length>100||rows.some(e=>e.parentElement.closest('.SearchResult')||e.closest('.SearchConvoTab__resultsContainer')!==container))return fail('search_results_not_verified','row_nesting_or_limit');
   const matches=[],labels=[],shape=[];
-  if(all(tabs[0],'[aria-busy="true"],[role="progressbar"]').length||container.getAttribute('aria-busy')==='true'||tabs[0].getAttribute('aria-busy')==='true')return fail('search_results_loading');
+  if(all(tabs[0],'[aria-busy="true"],[role="progressbar"]').length||container.getAttribute('aria-busy')==='true'||tabs[0].getAttribute('aria-busy')==='true')return fail('search_results_loading','visible_loading_indicator');
   for(const row of rows){
     const titles=[...row.querySelectorAll('.SearchResult__title')].filter(e=>e.closest('.SearchResult')===row);
-    if(titles.length!==1)return fail('search_results_not_verified');
+    if(titles.length!==1)return fail('search_results_not_verified','title_count');
     const parts=[...titles[0].querySelectorAll('.ConvoTitle__title')];
-    if(parts.length>1)return fail('search_results_not_verified');
+    if(parts.length>1)return fail('search_results_not_verified','title_parts');
     const label=norm((parts[0]||titles[0]).textContent);
-    if(!label||label.length>200)return fail('search_results_not_verified');
+    if(!label||label.length>200)return fail('search_results_not_verified','title_value');
     const shown=vis(row)&&vis(titles[0]);
     if(shown)labels.push(label);
     // A bounded local structural fingerprint is a change detector, not identity.
     // Include subhead, image source and open-control evidence without returning
     // the raw attributes or subhead text to the caller.
     const elements=[...row.querySelectorAll('.SearchResult__open,.SearchResult__title a[href],.SearchResult__avatar,.SearchResult__avatar *, .SearchResult__subhead')].filter(e=>e.closest('.SearchResult')===row);
-    if(elements.length>80)return fail('search_results_not_verified');
+    if(elements.length>80)return fail('search_results_not_verified','row_structure_limit');
     const structure=elements.map(e=>[
       e.tagName,
       [...e.classList].filter(c=>/^(?:SearchResult__|ConvoTitle__)/.test(c)).sort().slice(0,10),

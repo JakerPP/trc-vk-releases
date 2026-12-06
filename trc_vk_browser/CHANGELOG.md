@@ -1,3 +1,11 @@
+# 0.1.31 — Diagnose rejected search observations
+
+- Report bounded structural/loading rejection reasons for each poll.
+- Distinguish rejected observations from accepted but changed snapshots.
+- Preserve all identity, navigation and send guards, existing app identity and storage.
+- Two additional browser regressions (53 total); CI 47605541586 passed.
+- Source d50d469e8533bcaa713a385e7838df9fdce72a5d; live validation pending.
+
 # 0.1.30 — Stable rendered candidate snapshots
 
 - Require four consecutive matching observations, bounded to eight polls.

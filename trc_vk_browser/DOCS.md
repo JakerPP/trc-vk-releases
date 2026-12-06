@@ -24,3 +24,6 @@ Use Open for history inspection with the search query, exact displayed name, one
 
 ## 0.1.30 stable search results
 The owner search and inspection commands require four identical consecutive rendered snapshots and a matching final structural signature. Counts distinguish all exact-name rows from visible exact-name rows. Loading resets settlement. If the result set changes, no candidate is opened; inspect the reported counts and refresh the search. The signature detects UI changes, not identity. Existing independent profile checks and explicit send controls are still required.
+
+## 0.1.31 search rejection diagnostics
+The owner search result includes bounded observations with accepted counts and same-as-previous state or an allowlisted rejected reason (tab/container count, row nesting/limit, visible loading indicator, title count/parts/value, row structure limit). Unknown reasons remain unknown. The four-consecutive-observation and final signature guards remain unchanged. No additional permission or send behavior is introduced.
