@@ -51,13 +51,25 @@ function recipientSearch(action,request,doc=document,win=window){
   if(input.value!==request.query)return fail('search_query_not_verified');
   const tabs=all(pane,'.SearchTabs__tabPanel .SearchConvoTab').filter(e=>e.closest('.ConvoList')===pane);
   if(tabs.length!==1)return fail('search_results_not_verified','tab_count');
-  const containers=all(tabs[0],'.SearchConvoTab__resultsContainer').filter(e=>e.closest('.SearchConvoTab')===tabs[0]);
-  if(containers.length!==1)return fail('search_results_not_verified','container_count');
-  const container=containers[0];
-  const rows=[...container.querySelectorAll('.SearchResult')];
-  if(rows.length>100||rows.some(e=>e.parentElement.closest('.SearchResult')||e.closest('.SearchConvoTab__resultsContainer')!==container))return fail('search_results_not_verified','row_nesting_or_limit');
-  const matches=[],labels=[],shape=[];
-  if(all(tabs[0],'[aria-busy="true"],[role="progressbar"]').length||container.getAttribute('aria-busy')==='true'||tabs[0].getAttribute('aria-busy')==='true')return fail('search_results_loading','visible_loading_indicator');
+  const tab=tabs[0];
+  // Accept the existing one-container layout or the two independently
+  // delimited local/global sections previously observed in the browser lab.
+  // Never drop a same-name global result or a hidden rendered result.
+  const containers=[...tab.querySelectorAll('.SearchConvoTab__resultsContainer')].filter(e=>e.closest('.SearchConvoTab')===tab);
+  if(![1,2].includes(containers.length)||containers.some(e=>!vis(e)||e.parentElement.closest('.SearchConvoTab__resultsContainer')))return fail('search_results_not_verified','container_count');
+  if(containers.length===2){
+    const headers=[...tab.querySelectorAll('.SearchConvoTab__sectionHeader')].filter(e=>e.closest('.SearchConvoTab')===tab);
+    if(headers.length!==1||!vis(headers[0]))return fail('search_results_not_verified','section_boundary');
+    const header=headers[0];
+    const title=[...header.querySelectorAll('.SearchConvoTab__sectionHeaderText')].filter(e=>e.closest('.SearchConvoTab__sectionHeader')===header);
+    const follows=(a,b)=>!!(a.compareDocumentPosition(b)&4)&&!a.contains(b)&&!b.contains(a);
+    if(title.length!==1||!vis(title[0])||!['глобальный поиск','global search'].includes(norm(title[0].textContent).toLowerCase())||
+       !follows(containers[0],header)||!follows(header,containers[1]))return fail('search_results_not_verified','section_boundary');
+  }
+  const rows=[...tab.querySelectorAll('.SearchResult')];
+  if(rows.length>100||rows.some(e=>e.closest('.SearchConvoTab')!==tab||e.parentElement.closest('.SearchResult')||!containers.includes(e.closest('.SearchConvoTab__resultsContainer'))))return fail('search_results_not_verified','row_nesting_or_limit');
+  const matches=[],labels=[],shape=[containers.length];
+  if(all(tab,'[aria-busy="true"],[role="progressbar"]').length||containers.some(e=>e.getAttribute('aria-busy')==='true')||tab.getAttribute('aria-busy')==='true')return fail('search_results_loading','visible_loading_indicator');
   for(const row of rows){
     const titles=[...row.querySelectorAll('.SearchResult__title')].filter(e=>e.closest('.SearchResult')===row);
     if(titles.length!==1)return fail('search_results_not_verified','title_count');
@@ -83,7 +95,7 @@ function recipientSearch(action,request,doc=document,win=window){
       e.matches('.SearchResult__subhead')?norm(e.textContent).slice(0,200):'',
       e.matches(':disabled,[aria-disabled="true"]')
     ]);
-    shape.push([label,shown,structure]);
+    shape.push([containers.indexOf(row.closest('.SearchConvoTab__resultsContainer')),label,shown,structure]);
     // Count matching rendered rows even if clipped or hidden. No unique claim
     // about unloaded results or other VK tabs.
     if(label===request.conversation)matches.push({row,title:titles[0]});

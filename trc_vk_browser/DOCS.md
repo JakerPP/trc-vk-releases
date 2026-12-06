@@ -1,6 +1,12 @@
+# 0.1.32 — current deployment guidance
+
+Back up the existing repository app with data, refresh Supervisor catalog and update in place. Keep Protection Mode, profile, owner ID and bridge permissions. Refresh the panel and confirm Release 0.1.32, status, and independently verify account. Use Show matches for exact recipient names; if multiple candidates remain, inspect independently verified identities before selecting. Never send based on a row ordinal or uncertain previous operation. This release changes only search layout handling and the Firefox startup URL. All live send limitations remain.
+
+## Historical release notes
+
 # Demo upgrade of the existing repository app
 
-Keep the existing `trc_vk_browser` app installed. Back it up with data before updating. Refresh the Supervisor app catalog, then update the existing repository app to 0.1.28. The local app identity `local_trc_vk_browser` is separate and will not receive this repository update. Do not remove local apps or transfer profiles without an explicit migration plan.
+Keep the existing `trc_vk_browser` app installed. Back it up with data before updating. Refresh the Supervisor app catalog, then update the existing repository app to the intended tested release. The local app identity `local_trc_vk_browser` is separate and will not receive this repository update. Do not remove local apps or transfer profiles without an explicit migration plan.
 
 Profile `/data/browser/profile`, app config mapping, option schema, Ingress, architecture and privilege defaults match 0.1.13.2. Actual profile persistence, legacy journal lookup and migration are unverified on HA. Keep Protection Mode enabled. Do not expose credentials or change bridge permissions. Existing experimental send controls are retired; only status lookup of an existing legacy record is supported. Native VK can be used manually. Document preparation is local and limited to 5 MiB TXT/PDF; automated live upload, retry and send remain disabled.
 

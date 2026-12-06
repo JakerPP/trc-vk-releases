@@ -1,3 +1,11 @@
+# 0.1.32 — Local/global search sections and canonical startup
+
+- Accept a verified two-section layout, preserve both exact-name counts and detect section changes.
+- Reject unknown boundaries, hidden containers, off-container rows and loading without weakening send or identity guards.
+- Start Firefox at https://vk.ru/im with the existing persistent profile.
+- Nine additional loopback browser cases (62 total); CI 47608488546 completed successfully.
+- Tested source 7b1e3fe904719dcb37a2e2505ef1e1d63692aaf7; live validation pending. Existing app identity, permissions, profile and journals unchanged.
+
 # 0.1.31 — Diagnose rejected search observations
 
 - Report bounded structural/loading rejection reasons for each poll.

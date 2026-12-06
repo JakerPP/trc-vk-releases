@@ -48,7 +48,7 @@ def find_dialog(client,request):
                 error=fail(result['error'])
                 if result['error'] in ('search_results_not_verified','search_results_loading'):
                     reason=result.get('reason')
-                    if reason in ('tab_count','container_count','row_nesting_or_limit','visible_loading_indicator','title_count','title_parts','title_value','row_structure_limit'):error['reason']=reason
+                    if reason in ('tab_count','container_count','section_boundary','row_nesting_or_limit','visible_loading_indicator','title_count','title_parts','title_value','row_structure_limit'):error['reason']=reason
                 if result['error']=='candidate_set_changed':
                     for key in ('exact_count','visible_exact_count','rendered_count'):
                         value=result.get(key)

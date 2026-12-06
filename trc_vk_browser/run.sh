@@ -33,7 +33,9 @@ if [[ -n "$control_user_id" ]]; then
     as_browser python3 /opt/trc-vk/vk_control.py "${control_args[@]}" &
     firefox_args+=(--remote-debugging-port 9222)
 fi
-as_browser firefox-esr "${firefox_args[@]}" https://vk.com/im &
+# Start with the canonical messenger URL observed in the authenticated UI.
+# Keep the existing Firefox profile, permissions and debugging options unchanged.
+as_browser firefox-esr "${firefox_args[@]}" https://vk.ru/im &
 firefox_pid=$!
 nginx -t
 nginx -g 'daemon off;' &
