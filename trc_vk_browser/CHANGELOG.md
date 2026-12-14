@@ -1,3 +1,11 @@
+# 0.1.33 — Recognize observed search-origin conversation URLs
+
+- Accept exact conversations_search entrypoint for read-only and candidate inspection paths.
+- Preserve strict contact-book storage and experimental send URL guards.
+- Report bounded post-open diagnostic reasons without another click.
+- Six additional loopback browser cases (68 total), Python regressions and Docker build passed, CI 48944903338.
+- Source fecebbffb5585d8e4dfcfef39b476bc2389b454f; live validation pending. Existing app identity, profile and settings unchanged.
+
 # 0.1.32 — Local/global search sections and canonical startup
 
 - Accept a verified two-section layout, preserve both exact-name counts and detect section changes.

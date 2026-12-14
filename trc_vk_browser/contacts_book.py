@@ -13,6 +13,10 @@ from send_journal import Journal
 
 PROFILE=re.compile(r'/id[1-9][0-9]{0,19}')
 ROUTE=re.compile(r'https://(?:vk\.ru|vk\.com)/im/convo/[0-9]{1,20}(?:\?entrypoint=list_all)?')
+# Candidate evidence may use VK's observed search route. Keep the persistent
+# contact-book binding and live send route contracts unchanged.
+CANDIDATE_ROUTE=re.compile(r'https://(?:vk\.ru|vk\.com)/im/convo/[0-9]{1,20}(?:\?entrypoint=(?:list_all|conversations_search))?')
+def candidate_route(value):return isinstance(value,str) and CANDIDATE_ROUTE.fullmatch(value) is not None
 AVATAR=re.compile(r'(?:[a-z0-9-]+\.)*(?:userapi\.com|vkuserphoto\.ru|vk-cdn\.net)')
 def fail(error):return dict(ok=False,error=error,send_authorized=False)
 def name(value):return isinstance(value,str) and 0<len(value)<=200 and value==' '.join(value.split()) and not any(ord(c)<32 for c in value)
@@ -35,7 +39,7 @@ def resolve_candidates(data,label):
     groups=[];seen={}
     for row in rows:
         if not isinstance(row,dict) or set(row)!={'conversation','profile_path','dialog_url','avatar_url','last_message_at','visible'} or row['conversation']!=label or type(row['visible']) is not bool:return fail('candidate_details_unverified')
-        for key,check in (('profile_path',profile),('dialog_url',route),('avatar_url',avatar),('last_message_at',lambda v:time_value(v) is not None)):
+        for key,check in (('profile_path',profile),('dialog_url',candidate_route),('avatar_url',avatar),('last_message_at',lambda v:time_value(v) is not None)):
             if row[key] is not None and not check(row[key]):return fail('candidate_details_unverified')
         # Merge only the same verified numeric profile, with consistent routes.
         key=row['profile_path']

@@ -8,7 +8,8 @@ function recipientSearch(action,request,doc=document,win=window){
     request.url!==win.location.href)return fail('search_context_not_verified');
   let u;try{u=new URL(request.url);}catch{return fail('search_context_not_verified');}
   if(!['https://vk.ru','https://vk.com'].includes(u.origin)||u.username||u.password||u.hash||
-     !/^\/im(?:\/convo\/[0-9]{1,20})?\/?$/.test(u.pathname)||!['','?entrypoint=list_all'].includes(u.search))return fail('search_context_not_verified');
+     !/^\/im(?:\/convo\/[0-9]{1,20})?\/?$/.test(u.pathname)||!['','?entrypoint=list_all','?entrypoint=conversations_search'].includes(u.search)||
+     (u.search==='?entrypoint=conversations_search'&&!/^\/im\/convo\/[0-9]{1,20}$/.test(u.pathname)))return fail('search_context_not_verified');
   const vis=e=>{
     if(!e?.isConnected||!e.getClientRects().length)return false;
     let r=e.getBoundingClientRect(),l=Math.max(0,r.left),t=Math.max(0,r.top),right=Math.min(win.innerWidth,r.right),bottom=Math.min(win.innerHeight,r.bottom);
@@ -119,7 +120,7 @@ function recipientSearch(action,request,doc=document,win=window){
   if(action==='details'){
     const routeOf=href=>{
       try{const x=new URL(href,u.origin);
-        if(x.origin!==u.origin||x.username||x.password||x.hash||!['','?entrypoint=list_all'].includes(x.search)||!/^\/im\/convo\/[0-9]{1,20}$/.test(x.pathname))return null;
+        if(x.origin!==u.origin||x.username||x.password||x.hash||!['','?entrypoint=list_all','?entrypoint=conversations_search'].includes(x.search)||!/^\/im\/convo\/[0-9]{1,20}$/.test(x.pathname))return null;
         return x.href;
       }catch{return null;}
     };
@@ -190,7 +191,7 @@ function recipientSearch(action,request,doc=document,win=window){
   const control=opens[0];
   if(control.matches('a[href]')){
     let link;try{link=new URL(control.getAttribute('href'),u.origin);}catch{return fail('search_open_control_not_verified');}
-    if(link.origin!==u.origin||!/^\/im\/convo\/[0-9]{1,20}$/.test(link.pathname)||!['','?entrypoint=list_all'].includes(link.search)||link.hash||link.username||link.password)return fail('search_open_control_not_verified');
+    if(link.origin!==u.origin||!/^\/im\/convo\/[0-9]{1,20}$/.test(link.pathname)||!['','?entrypoint=list_all','?entrypoint=conversations_search'].includes(link.search)||link.hash||link.username||link.password)return fail('search_open_control_not_verified');
   }else if(!control.matches('button,[role="button"]'))return fail('search_open_control_not_verified');
   if(control.querySelector('input,textarea,[contenteditable],button,[role="button"],a[href]'))return fail('search_open_control_not_verified');
   if(win.location.href!==request.url||input.value!==request.query||!row.isConnected||!control.isConnected)return fail('search_context_changed');

@@ -1,3 +1,9 @@
+# 0.1.33 — current deployment guidance
+
+Back up the installed app with data, update in place and verify Release 0.1.33. Keep the profile, settings and permissions. Use the native Show matches and candidate inspection controls. The observed conversations_search URL is accepted for reading and inspection only; do not use it as authorization for send or contact binding. Numeric dialog IDs are not proof of profile identity. Verify account, recipient and canonical supported send route independently. If an opening is unverified, inspect the bounded post-open observations instead of repeating an uncertain action.
+
+## Historical release notes
+
 # 0.1.32 — current deployment guidance
 
 Back up the existing repository app with data, refresh Supervisor catalog and update in place. Keep Protection Mode, profile, owner ID and bridge permissions. Refresh the panel and confirm Release 0.1.32, status, and independently verify account. Use Show matches for exact recipient names; if multiple candidates remain, inspect independently verified identities before selecting. Never send based on a row ordinal or uncertain previous operation. This release changes only search layout handling and the Firefox startup URL. All live send limitations remain.

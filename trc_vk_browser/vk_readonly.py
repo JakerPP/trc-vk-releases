@@ -42,7 +42,7 @@ def openable_url(url):
     parsed = urlparse(url)
     return (parsed.netloc in ('vk.ru', 'vk.com', 'www.vk.com')
             and re.fullmatch(r'/im/convo/[0-9]{1,20}', parsed.path) is not None
-            and not parsed.fragment and parsed.query in ('', 'entrypoint=list_all'))
+            and not parsed.fragment and parsed.query in ('', 'entrypoint=list_all', 'entrypoint=conversations_search'))
 
 
 # Fixed script: never accepts arbitrary JavaScript. Require an identifiable
@@ -124,7 +124,7 @@ READ_SCRIPT = r'''(function(expected, marker = null, historyMode = null, query =
         let dest;
         try{dest=new URL(link.href);}catch{continue;}
         if(dest.origin!==location.origin||dest.username||dest.password||dest.hash) continue;
-        const modern=/^\/im\/convo\/[0-9]{1,20}$/.test(dest.pathname)&&['','?entrypoint=list_all'].includes(dest.search);
+        const modern=/^\/im\/convo\/[0-9]{1,20}$/.test(dest.pathname)&&['','?entrypoint=list_all','?entrypoint=conversations_search'].includes(dest.search);
         const legacy=dest.pathname.replace(/\/$/,'')==='/im'&&/^\?(sel|peer)=(c|-)?[0-9]{1,20}$/.test(dest.search);
         if(!modern&&!legacy) continue;
         if(seen.has(dest.href)) return fail('dialog_list_not_verified');

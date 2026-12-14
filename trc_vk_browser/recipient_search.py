@@ -4,7 +4,7 @@ import re
 import time
 from pathlib import Path
 from vk_readonly import messenger_url, openable_url, execute
-from contacts_book import resolve_candidates, contact_command, route, profile, time_value
+from contacts_book import resolve_candidates, contact_command, route, candidate_route, profile, time_value
 
 ROOT=Path(__file__).resolve().parent
 def fail(error):
@@ -28,7 +28,7 @@ def find_dialog(client,request):
             return matches[0]
         tab=current()
         context,url=tab['context'],tab['url']
-        if not re.fullmatch(r'https://(?:vk\.ru|vk\.com)/im(?:/convo/[0-9]{1,20})?/?(?:\?entrypoint=list_all)?',url):
+        if not re.fullmatch(r'https://(?:vk\.ru|vk\.com)/im(?:/?(?:\?entrypoint=list_all)?|/convo/[0-9]{1,20}/?(?:\?entrypoint=list_all)?|/convo/[0-9]{1,20}\?entrypoint=conversations_search)',url):
             return fail('search_context_not_verified')
         source=(ROOT/'recipient_search.js').read_text(encoding='utf-8')
         def command(action,expected_signature=None):
@@ -117,17 +117,26 @@ def find_dialog(client,request):
         opened=command('inspect_match' if inspecting else 'open_match',signature)
         if not opened.get('ok'):return opened
         if opened.get('state')!=('opening_for_inspection' if inspecting else 'opening_match') or opened.get('send_authorized') is not False:return fail('navigation_outcome_unverified')
+        # Read-only bounded diagnostics after a single click; never repeat it.
+        post_open=[]
         for _ in range(5):
             time.sleep(.35)
             now=current()
             if now.get('context')!=context:return fail('navigation_context_changed')
-            if not openable_url(now.get('url','')):continue
+            if not candidate_route(now.get('url','')):
+                post_open.append('route_not_verified')
+                continue
             actual=execute(client,{'action':'current_dialog'})
             if actual.get('ok') and actual.get('conversation')==label and actual.get('dialog_url')==now['url']:
                 if inspecting:
                     return inspect_open_candidate(client,context,now['url'],label,request['candidate_index'])
                 return dict(ok=True,scope='owner_dialog_opened_only',conversation=label,dialog_url=now['url'],account_identity_verified=False,recipient_profile_verified=False,send_authorized=False)
-        return fail('opened_dialog_not_verified')
+            if actual.get('ok') is True:
+                post_open.append('title_or_route_mismatch')
+            else:
+                reason=actual.get('error')
+                post_open.append(reason if reason in ('dialog_url_not_verified','dialog_url_mismatch','conversation_not_verified','message_region_not_verified','authentication_screen','invalid_ui_result') else 'current_dialog_unverified')
+        return dict(fail('opened_dialog_not_verified'),post_open_observations=post_open)
     except Exception:return fail('search_operation_unverified')
 
 # Recheck the actual authenticated owner's navigation and the recipient header
@@ -163,7 +172,7 @@ def open_saved_contact(client,request):
             if len(matches)!=1:raise ValueError('one_messenger_tab_required')
             return matches[0]
         before=current();context=before['context'];target=saved['dialog_url']
-        if not route(target) or not re.fullmatch(r'https://(?:vk\.ru|vk\.com)/im(?:/convo/[0-9]{1,20})?/?(?:\?entrypoint=list_all)?',before['url']):return fail('contact_route_not_verified')
+        if not route(target) or not re.fullmatch(r'https://(?:vk\.ru|vk\.com)/im(?:/?(?:\?entrypoint=list_all)?|/convo/[0-9]{1,20}/?(?:\?entrypoint=list_all)?|/convo/[0-9]{1,20}\?entrypoint=conversations_search)',before['url']):return fail('contact_route_not_verified')
         def identity(url,stage):
             args=[url,saved['owner_profile'],saved['recipient_profile'],stage]
             expression=CONTACT_IDENTITY_SCRIPT+'('+','.join(json.dumps(x) for x in args)+')'
@@ -224,7 +233,7 @@ CANDIDATE_EVIDENCE_SCRIPT=r'''((url,label)=>{
  return JSON.stringify({ok:true,profile_path:recipient,visible_message_count:rows.length,history_bottom_observed:bottom,last_visible_display_time:display,last_message_at:last});
 })'''
 def inspect_open_candidate(client,context,url,label,index):
-    if not route(url):return fail('candidate_route_not_verified')
+    if not candidate_route(url):return fail('candidate_route_not_verified')
     try:
         expression=CANDIDATE_EVIDENCE_SCRIPT+'('+json.dumps(url)+','+json.dumps(label)+')'
         raw=client.call('script.evaluate',{'expression':expression,'target':{'context':context},'awaitPromise':False,'resultOwnership':'none'})
