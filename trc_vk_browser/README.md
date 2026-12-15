@@ -1,7 +1,8 @@
-# TRC VK Messenger Browser — Demo 0.1.34
+# TRC VK Messenger Browser — Demo 0.1.35
 
 Update the existing repository app slug `trc_vk_browser` in place. Back up app data first. Preserve `/data/browser/profile`, app settings, owner ID, contact book, send journal, Ingress and Protection Mode. Do not uninstall or transfer profiles.
 
-The read-only candidate list returns local labels above the verified global-search boundary in either supported layout. It rejects ambiguous boundaries and loading sections. The owner panel continues to count global duplicates to guard against mistaken identity. The exact restored https://vk.ru/al_im.php inbox supports status and search only. For owner controls, use Messenger in VK to return to /im. No profile reset, automatic navigation, sending or changes to bridge permissions.
 
-Candidate 02a67d08ffc672bf25ba0fe1b7dcdbc19b927c58, private CI 49638543379. Prior public source a770ad888e386bce9404d95b2667278314789b43. Preserve the profile and backup separately.
+When several contacts share a name, the owner Find and Open Dialog command chooses the uniquely latest verified message among local conversation results. Global-only rows are excluded. Missing or tied dates, hidden candidates, conflicting profile/route evidence or a changed result set prevent automatic choice. Navigation does not authorize sending. Live VK must provide route-linked last-message timestamps; this is not yet verified on the live site.
+
+Verified source c85f9298364c2e793201137dd81185fc73c2fba1, CI 49658833473: Python regressions, 84 DOM cases, Docker build successful.

@@ -11,6 +11,12 @@ function readingSummary(action, data) {
     return 'Отправка не подтверждена. Проверьте код ошибки, журнал и черновик; не повторяйте автоматически.';
   }
   if(data&&['owner_find_dialog','owner_recipient_details','owner_inspect_candidate'].includes(action)&&['candidate_set_unstable','candidate_set_changed'].includes(data.error))return 'Список совпадений изменился. Открытие остановлено; найдено: '+(Number.isInteger(data.exact_count)?data.exact_count:'неизвестно')+'. Отправка не выполнялась.';
+  if(action==='owner_find_dialog'){
+    if(data?.error==='recency_tied')return 'В нескольких чатах последние сообщения пришли в одно время. Выберите контакт вручную.';
+    if(['recency_unverified','ambiguous_recipient'].includes(data?.error))return 'Не удалось сравнить последние сообщения во всех чатах. Диалог не выбран.';
+    if(data?.ok===true&&data.scope==='owner_dialog_opened_only'&&data.selection_rule==='latest_verified_message'&&data.send_authorized===false)
+      return 'Открыт чат с самой свежей перепиской. Последнее сообщение '+data.last_message_at+'. Сравнено чатов — '+data.compared_count+'. Отправка не выполнялась.';
+  }
   if (!data || typeof data !== 'object' || data.ok !== true) return 'Проверка не подтверждена. Подробности в JSON ниже.';
   if(action==='owner_inspect_candidate')return data.scope==='owner_candidate_inspection_only'?'Диалог открыт только для проверки. Видимых сообщений: '+data.visible_message_count+'. Отправка не выполнялась.':'Проверка кандидата не подтверждена.';
   if(action==='owner_recipient_details')return data.scope==='recipient_choices_only'?'Кандидаты: '+data.candidates.length+'. Проверьте имя, аватар и последние сообщения.':'Данные кандидатов не подтверждены.';

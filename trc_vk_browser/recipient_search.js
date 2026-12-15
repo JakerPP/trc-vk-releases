@@ -2,7 +2,7 @@
 // Only dialog navigation: never edit composer, upload or submit messages.
 function recipientSearch(action,request,doc=document,win=window){
   const fail=(error,reason)=>reason?({ok:false,error,reason}):({ok:false,error});
-  if(!['inspect','open_search','set_query','candidates','details','inspect_match','open_match'].includes(action)||
+  if(!['inspect','open_search','set_query','candidates','details','inspect_match','open_match','open_recent'].includes(action)||
     typeof request?.query!=='string'||!request.query.trim()||request.query.length>200||
     typeof request?.conversation!=='string'||!request.conversation.trim()||request.conversation.length>200||
     request.url!==win.location.href)return fail('search_context_not_verified');
@@ -102,6 +102,17 @@ function recipientSearch(action,request,doc=document,win=window){
     if(label===request.conversation)matches.push({row,title:titles[0]});
   }
   const visibleExact=matches.filter(({row,title})=>vis(row)&&vis(title)).length;
+  const heads=[...tab.querySelectorAll('.SearchConvoTab__sectionHeader')];
+  let local=matches;
+  if(containers.length===2)local=matches.filter(({row})=>row.closest('.SearchConvoTab__resultsContainer')===containers[0]);
+  else if(heads.length){
+    const h=heads[0],titles=h.querySelectorAll('.SearchConvoTab__sectionHeaderText');
+    if(heads.length!==1||!vis(h)||titles.length!==1||!vis(titles[0])||
+       !['глобальный поиск','global search'].includes(norm(titles[0].textContent).toLowerCase())||
+       rows.some(r=>r.contains(h)||h.contains(r)))local=[];
+    else local=matches.filter(({row})=>row.compareDocumentPosition(h)&4);
+  }
+  shape.push(local.map(item=>matches.indexOf(item)));
   const fingerprint=JSON.stringify(shape);
   // Two independent 32-bit accumulators detect ordinary UI changes, not
   // adversarial collisions. Never use this fingerprint as a recipient ID.
@@ -112,12 +123,14 @@ function recipientSearch(action,request,doc=document,win=window){
     h2=Math.imul(h2^c,2246822519)>>>0;
   }
   const signature=h1.toString(16).padStart(8,'0')+h2.toString(16).padStart(8,'0');
-  const observation={signature,exact_count:matches.length,visible_exact_count:visibleExact,rendered_count:rows.length};
+  const observation={local_exact_count:local.length,signature,exact_count:matches.length,visible_exact_count:visibleExact,rendered_count:rows.length};
   if(action==='candidates')return {ok:true,scope:'rendered_search_candidates_only',labels:labels.slice(0,25),...observation,complete:false,send_authorized:false};
   // The caller must supply the just-observed stable signature. No navigation
   // or details are accepted after a count, order, visibility or shape change.
   if(request.expected_signature!==signature)return {ok:false,error:'candidate_set_changed',exact_count:matches.length,visible_exact_count:visibleExact,rendered_count:rows.length};
-  if(action==='details'){
+  const recent=action==='open_recent';
+  let chosen=0,selection=null;
+  if(action==='details'||recent){
     const routeOf=href=>{
       try{const x=new URL(href,u.origin);
         if(x.origin!==u.origin||x.username||x.password||x.hash||!['','?entrypoint=list_all','?entrypoint=conversations_search'].includes(x.search)||!/^\/im\/convo\/[0-9]{1,20}$/.test(x.pathname))return null;
@@ -137,7 +150,11 @@ function recipientSearch(action,request,doc=document,win=window){
     };
     const unique=items=>{const xs=[...new Set(items.filter(Boolean))];return xs.length===1?xs[0]:null;};
     const output=[];
-    for(const {row,title} of matches){
+    // A global result is not evidence of an existing conversation.
+    // Only a verified, ordered boundary can separate it from local chats.
+    const pool=recent?local:matches;
+    if(recent&&!pool.length)return fail('recency_unverified');
+    for(const {row,title} of pool){
       const opens=all(row,'.SearchResult__open').filter(e=>e.closest('.SearchResult')===row&&inPane(e));
       const route=opens.length===1&&opens[0].matches('a[href]')?routeOf(opens[0].getAttribute('href')):null;
       const profile=unique(all(row,'.SearchResult__avatar a[href],a.SearchResult__avatar[href],.SearchResult__title a[href],a.SearchResult__title[href]').filter(e=>e.closest('.SearchResult')===row).map(e=>profileOf(e.getAttribute('href'))));
@@ -165,15 +182,30 @@ function recipientSearch(action,request,doc=document,win=window){
         if(peers.length===1){
           const times=all(peers[0],'.ConvoListItem__date time[datetime],time.ConvoListItem__date[datetime]');
           const preview=all(peers[0],'.ConvoListItem__message,.ConvoListItem__text');
-          if(times.length===1&&preview.length&&preview.some(e=>e.textContent.trim())){
+          if(times.length===1&&preview.length&&preview.some(e=>e.textContent.trim())&&
+             !peers[0].querySelector('[class*="draft" i],[data-draft]')&&
+             !preview.some(e=>/^(draft|черновик)\s*:/i.test(norm(e.textContent)))){
             const t=times[0].getAttribute('datetime');
-            if(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,3})?(?:Z|[+-]\d\d:\d\d)$/.test(t)&&Number.isFinite(Date.parse(t)))last=new Date(t).toISOString();
+            if(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,3})?(?:Z|[+-]\d\d:\d\d)$/.test(t)&&Number.isFinite(Date.parse(t))&&
+               new Date(t.slice(0,10)+'T00:00:00Z').toISOString().slice(0,10)===t.slice(0,10)&&
+               Number(t.slice(11,13))<24)last=new Date(t).toISOString();
           }
         }
       }
       output.push({conversation:request.conversation,profile_path:profile,dialog_url:route,avatar_url:avatar,last_message_at:last,visible:vis(row)&&vis(title)});
     }
-    return {ok:true,scope:'rendered_recipient_details_only',candidates:output,complete:false,send_authorized:false};
+    if(!recent)return {ok:true,scope:'rendered_recipient_details_only',candidates:output,complete:false,send_authorized:false};
+    // Resolve and click in the same DOM turn. No caller-supplied ordinal.
+    if(output.some(c=>!c.visible||!c.profile_path||!c.dialog_url||!c.last_message_at)||
+       new Set(output.map(c=>c.profile_path)).size!==output.length||
+       new Set(output.map(c=>new URL(c.dialog_url).pathname)).size!==output.length)return fail('recency_unverified');
+    const dates=output.map(c=>Date.parse(c.last_message_at)),latest=Math.max(...dates);
+    if(dates.filter(d=>d===latest).length!==1)return fail('recency_tied');
+    const winner=dates.indexOf(latest);
+    chosen=matches.indexOf(pool[winner]);
+    selection={selected_url:output[winner].dialog_url,last_message_at:output[winner].last_message_at,
+      compared_count:pool.length,selection_rule:'latest_verified_message'};
+
   }
   // An ordinal is usable only for read-only investigation, never an identity
   // or send authorization. Count hidden matches and reject changed count.
@@ -183,8 +215,8 @@ function recipientSearch(action,request,doc=document,win=window){
       matches.length!==request.expected_count||!Number.isInteger(request.candidate_index)||
       request.candidate_index<0||request.candidate_index>=matches.length||
       matches.some(({row,title})=>!vis(row)||!vis(title)))return fail('candidate_set_changed');
-  }else if(matches.length!==1)return fail(matches.length?'ambiguous_recipient':'recipient_not_found');
-  const {row,title}=matches[inspecting?request.candidate_index:0];
+  }else if(!recent&&matches.length!==1)return fail(matches.length?'ambiguous_recipient':'recipient_not_found');
+  const {row,title}=matches[inspecting?request.candidate_index:chosen];
   if(!vis(row)||!vis(title)||!inPane(row))return fail('recipient_not_visible');
   const opens=all(row,'.SearchResult__open').filter(e=>e.closest('.SearchResult')===row&&inPane(e));
   if(opens.length!==1)return fail('search_open_control_not_verified');
@@ -195,5 +227,5 @@ function recipientSearch(action,request,doc=document,win=window){
   }else if(!control.matches('button,[role="button"]'))return fail('search_open_control_not_verified');
   if(control.querySelector('input,textarea,[contenteditable],button,[role="button"],a[href]'))return fail('search_open_control_not_verified');
   if(win.location.href!==request.url||input.value!==request.query||!row.isConnected||!control.isConnected)return fail('search_context_changed');
-  control.click();return {ok:true,state:inspecting?'opening_for_inspection':'opening_match',send_authorized:false};
+  control.click();return {ok:true,...selection,state:inspecting?'opening_for_inspection':'opening_match',send_authorized:false};
 }

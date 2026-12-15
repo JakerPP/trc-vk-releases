@@ -92,7 +92,9 @@ def find_dialog(client,request):
                 not 0<=visible_count<=count<=total<=100 or not isinstance(signature,str) or not re.fullmatch('[0-9a-f]{16}',signature) or
                 not isinstance(names,list) or len(names)>25 or any(not isinstance(n,str) or not n or len(n)>200 for n in names)):
                 return fail('search_result_not_verified')
-            key=(signature,count,visible_count,total,tuple(names))
+            local_count=candidates.get('local_exact_count',0)
+            if type(local_count) is not int or not 0<=local_count<=count:return fail('search_result_not_verified')
+            key=(signature,count,visible_count,total,local_count,tuple(names))
             last=dict(exact_count=count,visible_exact_count=visible_count,rendered_count=total)
             observed.append(count)
             observations.append(dict(state='accepted',exact_count=count,visible_exact_count=visible_count,rendered_count=total,same_as_previous=stable==key))
@@ -104,8 +106,9 @@ def find_dialog(client,request):
             if count!=request['expected_count'] or visible_count!=count:
                 return dict(fail('candidate_set_changed'),expected_count=request['expected_count'],observed_exact_counts=observed,observations=observations,**last)
         elif not details_only:
-            if count>1:return dict(fail('ambiguous_recipient'),**last)
-            if count!=1 or visible_count!=1:return dict(fail('recipient_not_uniquely_visible'),**last)
+            if count>1 and not 1<=local_count<=count:
+                return dict(fail('ambiguous_recipient'),**last)
+            if count<=1 and (count!=1 or visible_count!=1):return dict(fail('recipient_not_uniquely_visible'),**last)
         if details_only:
             details=command('details',signature)
             if not details.get('ok'):return details
@@ -114,9 +117,17 @@ def find_dialog(client,request):
             resolved=resolve_candidates(details,label)
             if resolved.get('ok'):resolved.update(last,observed_exact_counts=observed,observations=observations,stable_observations=consecutive)
             return resolved
-        opened=command('inspect_match' if inspecting else 'open_match',signature)
+        recent=not inspecting and count>1
+        opened=command('inspect_match' if inspecting else 'open_recent' if recent else 'open_match',signature)
         if not opened.get('ok'):return opened
         if opened.get('state')!=('opening_for_inspection' if inspecting else 'opening_match') or opened.get('send_authorized') is not False:return fail('navigation_outcome_unverified')
+        selection={}
+        if recent:
+            if (opened.get('selection_rule')!='latest_verified_message' or not candidate_route(opened.get('selected_url'))
+                or not time_value(opened.get('last_message_at')) or type(opened.get('compared_count')) is not int
+                or opened['compared_count']!=local_count):
+                return fail('navigation_outcome_unverified')
+            selection={k:opened[k] for k in ('selection_rule','last_message_at','compared_count')}
         # Read-only bounded diagnostics after a single click; never repeat it.
         post_open=[]
         for _ in range(5):
@@ -130,7 +141,9 @@ def find_dialog(client,request):
             if actual.get('ok') and actual.get('conversation')==label and actual.get('dialog_url')==now['url']:
                 if inspecting:
                     return inspect_open_candidate(client,context,now['url'],label,request['candidate_index'])
-                return dict(ok=True,scope='owner_dialog_opened_only',conversation=label,dialog_url=now['url'],account_identity_verified=False,recipient_profile_verified=False,send_authorized=False)
+                if recent and now['url'].split('?')[0]!=opened['selected_url'].split('?')[0]:
+                    return fail('selected_dialog_mismatch')
+                return dict(ok=True,scope='owner_dialog_opened_only',**selection,conversation=label,dialog_url=now['url'],account_identity_verified=False,recipient_profile_verified=False,send_authorized=False)
             if actual.get('ok') is True:
                 post_open.append('title_or_route_mismatch')
             else:
