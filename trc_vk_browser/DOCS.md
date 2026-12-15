@@ -1,4 +1,10 @@
-# 0.1.33 — current deployment guidance
+# 0.1.34 — current deployment guidance
+
+Keep a backup with data and upgrade the existing app in place. Check Release 0.1.34 and confirm the local results before using any recipient controls. A label or a list position never confirms identity.
+
+The read-only candidate list returns local labels above the verified global-search boundary in either supported layout. It rejects ambiguous boundaries and loading sections. The owner panel continues to count global duplicates to guard against mistaken identity. The exact restored https://vk.ru/al_im.php inbox supports status and search only. For owner controls, use Messenger in VK to return to /im. No profile reset, automatic navigation, sending or changes to bridge permissions.
+
+# 0.1.33 — previous deployment guidance
 
 Back up the installed app with data, update in place and verify Release 0.1.33. Keep the profile, settings and permissions. Use the native Show matches and candidate inspection controls. The observed conversations_search URL is accepted for reading and inspection only; do not use it as authorization for send or contact binding. Numeric dialog IDs are not proof of profile identity. Verify account, recipient and canonical supported send route independently. If an opening is unverified, inspect the bounded post-open observations instead of repeating an uncertain action.
 

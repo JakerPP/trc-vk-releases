@@ -1,3 +1,7 @@
+# 0.1.34 — Local search and restored inbox recognition
+
+The read-only candidate list returns local labels above the verified global-search boundary in either supported layout. It rejects ambiguous boundaries and loading sections. The owner panel continues to count global duplicates to guard against mistaken identity. The exact restored https://vk.ru/al_im.php inbox supports status and search only. For owner controls, use Messenger in VK to return to /im. No profile reset, automatic navigation, sending or changes to bridge permissions.
+
 # 0.1.33 — Recognize observed search-origin conversation URLs
 
 - Accept exact conversations_search entrypoint for read-only and candidate inspection paths.

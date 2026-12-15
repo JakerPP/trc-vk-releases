@@ -160,18 +160,24 @@ READ_SCRIPT = r'''(function(expected, marker = null, historyMode = null, query =
         const tabs=Array.from(pane.querySelectorAll('.SearchTabs__tabPanel .SearchConvoTab')).filter(el=>visible(el)&&el.closest('.ConvoList')===pane);
         if(tabs.length!==1) return JSON.stringify({ok:false,error:'search_results_not_verified'});
         const tab=tabs[0];
-        const containers=Array.from(tab.querySelectorAll('.SearchConvoTab__resultsContainer')).filter(el=>visible(el)&&el.closest('.SearchConvoTab')===tab);
-        if(containers.length!==1) return JSON.stringify({ok:false,error:'search_results_not_verified'});
+        const reject=()=>JSON.stringify({ok:false,error:'search_results_not_verified'});
+        const containers=Array.from(tab.querySelectorAll('.SearchConvoTab__resultsContainer'));
+        if(![1,2].includes(containers.length)||containers.some(el=>!visible(el)||el.closest('.SearchConvoTab')!==tab||
+           el.parentElement.closest('.SearchConvoTab__resultsContainer'))||tab.matches('[aria-busy="true"]')||
+           tab.querySelector('[aria-busy="true"],[role="progressbar"]')) return reject();
         const container=containers[0];
-        // VK currently uses a clickable row, not a dialog link. Only return
-        // local search candidate labels. Never synthesize a destination.
-        // Require the observed global-search boundary and refuse other layouts.
-        const headers=Array.from(tab.querySelectorAll('.SearchConvoTab__sectionHeader')).filter(el=>el.closest('.SearchConvoTab')===tab);
-        if(headers.length!==1 || !visible(headers[0])) return JSON.stringify({ok:false,error:'search_results_not_verified'});
+        // This action reports local labels only. Global duplicates still block owner navigation.
+        const headers=tab.querySelectorAll('.SearchConvoTab__sectionHeader');
+        if(headers.length!==1||!visible(headers[0])||headers[0].closest('.SearchConvoTab')!==tab) return reject();
         const header=headers[0];
-        const headerLabels=Array.from(header.querySelectorAll('.SearchConvoTab__sectionHeaderText')).filter(visible);
-        if(headerLabels.length!==1 || !['глобальный поиск','global search'].includes(normalize(headerLabels[0].innerText).toLowerCase()))
-          return JSON.stringify({ok:false,error:'search_results_not_verified'});
+        const headerLabels=header.querySelectorAll('.SearchConvoTab__sectionHeaderText');
+        if(headerLabels.length!==1||!visible(headerLabels[0])||
+           !['глобальный поиск','global search'].includes(normalize(headerLabels[0].innerText).toLowerCase())) return reject();
+        const before=(a,b)=>!a.contains(b)&&!b.contains(a)&&!!(a.compareDocumentPosition(b)&Node.DOCUMENT_POSITION_FOLLOWING);
+        if(containers.length===2&&(!before(container,header)||!before(header,containers[1]))) return reject();
+        const rows=Array.from(tab.querySelectorAll('.SearchResult'));
+        if(rows.length>100||rows.some(row=>row.closest('.SearchConvoTab')!==tab||row.parentElement.closest('.SearchResult')||
+           !containers.includes(row.closest('.SearchConvoTab__resultsContainer'))||row.contains(header)||header.contains(row))) return reject();
         const candidates=[];
         for(const row of container.querySelectorAll('.SearchResult')){
           if(!visible(row)||row.closest('.SearchConvoTab__resultsContainer')!==container||row.parentElement.closest('.SearchResult')) continue;
@@ -820,11 +826,17 @@ def execute(client, request, *, expected_url=None, marker=None, history_pages=No
     ):
         return {'ok': False, 'error': 'invalid_history_request'}
     contexts = client.call('browsingContext.getTree', {'maxDepth': 0}).get('contexts', [])
-    matches = [c for c in contexts if messenger_url(c.get('url', ''))]
+    # Firefox can restore the exact legacy inbox. Count it for ambiguity,
+    # but never use it as a dialog, navigation target or send context.
+    legacy_inbox = 'https://vk.ru/al_im.php'
+    matches = [c for c in contexts if messenger_url(c.get('url', '')) or c.get('url') == legacy_inbox]
     if action == 'status':
         return {'ok': True, 'messenger_tabs': len(matches), 'login_verified': False, 'mode': 'read_only'}
     if len(matches) != 1:
         return {'ok': False, 'error': 'one_messenger_tab_required'}
+    legacy = matches[0]['url'] == legacy_inbox
+    if legacy and action not in ('prepare_vk_search', 'read_vk_search_candidates', 'read_vk_search_results'):
+        return {'ok': False, 'error': 'dialog_url_not_verified'}
     context = matches[0]['context']
     if action == 'diagnose_ui':
         return diagnose_ui(client, context, matches[0]['url'])
@@ -847,6 +859,8 @@ def execute(client, request, *, expected_url=None, marker=None, history_pages=No
     # Evaluate only on official messenger URL. Guard also inside the expression
     # against a navigation race between getTree and evaluate.
     guard = "location.protocol==='https:' && " + json.dumps(sorted(VK_HOSTS)) + ".includes(location.hostname) && (location.port===''||location.port==='443') && (location.pathname.replace(/\\/$/,'')==='/im'||location.pathname.startsWith('/im/')||(location.hostname==='web.vk.me'&&location.pathname==='/'))"
+    if legacy:
+        guard = "location.href === " + json.dumps(legacy_inbox)
     def evaluate(mode=None):
         expression = (f"({guard}) ? ({READ_SCRIPT})({json.dumps(label)}, {json.dumps(marker)}, {json.dumps(mode)}, {json.dumps(query)})"
                       " : JSON.stringify({ok:false,error:'not_messenger'})")
