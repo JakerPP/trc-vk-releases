@@ -12,9 +12,10 @@ def fail(error):
 def find_dialog(client,request):
     if not isinstance(request,dict):return fail('invalid_request')
     action=request.get('action')
-    inspecting=action=='owner_inspect_candidate'
+    local_inspection=action=='owner_inspect_local_candidate'
+    inspecting=action=='owner_inspect_candidate' or local_inspection
     fields={'action','query','conversation'}|({'candidate_index','expected_count'} if inspecting else set())
-    if set(request)!=fields or action not in ('owner_find_dialog','owner_recipient_details','owner_inspect_candidate'):
+    if set(request)!=fields or action not in ('owner_find_dialog','owner_recipient_details','owner_inspect_candidate','owner_inspect_local_candidate'):
         return fail('invalid_request')
     if inspecting and (type(request['candidate_index']) is not int or type(request['expected_count']) is not int or not 0<=request['candidate_index']<request['expected_count']<=10):
         return fail('invalid_candidate_index')
@@ -94,8 +95,10 @@ def find_dialog(client,request):
                 return fail('search_result_not_verified')
             local_count=candidates.get('local_exact_count',0)
             if type(local_count) is not int or not 0<=local_count<=count:return fail('search_result_not_verified')
-            key=(signature,count,visible_count,total,local_count,tuple(names))
-            last=dict(exact_count=count,visible_exact_count=visible_count,rendered_count=total)
+            local_boundary=candidates.get('local_boundary_verified',False)
+            if type(local_boundary) is not bool:return fail('search_result_not_verified')
+            key=(signature,count,visible_count,total,local_count,local_boundary,tuple(names))
+            last=dict(exact_count=count,visible_exact_count=visible_count,rendered_count=total,local_exact_count=local_count,local_boundary_verified=local_boundary)
             observed.append(count)
             observations.append(dict(state='accepted',exact_count=count,visible_exact_count=visible_count,rendered_count=total,same_as_previous=stable==key))
             consecutive=consecutive+1 if stable==key else 1
@@ -103,7 +106,8 @@ def find_dialog(client,request):
             if consecutive>=4:break
         else:return dict(fail('candidate_set_unstable'),observed_exact_counts=observed,observations=observations,complete=False,**(last or {}))
         if inspecting:
-            if count!=request['expected_count'] or visible_count!=count:
+            if local_inspection and not local_boundary:return fail('local_boundary_not_verified')
+            if (local_count if local_inspection else count)!=request['expected_count'] or (not local_inspection and visible_count!=count):
                 return dict(fail('candidate_set_changed'),expected_count=request['expected_count'],observed_exact_counts=observed,observations=observations,**last)
         elif not details_only:
             if count>1 and not 1<=local_count<=count:
@@ -118,7 +122,7 @@ def find_dialog(client,request):
             if resolved.get('ok'):resolved.update(last,observed_exact_counts=observed,observations=observations,stable_observations=consecutive)
             return resolved
         recent=not inspecting and count>1
-        opened=command('inspect_match' if inspecting else 'open_recent' if recent else 'open_match',signature)
+        opened=command('inspect_local_match' if local_inspection else 'inspect_match' if inspecting else 'open_recent' if recent else 'open_match',signature)
         if not opened.get('ok'):return opened
         if opened.get('state')!=('opening_for_inspection' if inspecting else 'opening_match') or opened.get('send_authorized') is not False:return fail('navigation_outcome_unverified')
         selection={}

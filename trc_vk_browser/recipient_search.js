@@ -2,7 +2,7 @@
 // Only dialog navigation: never edit composer, upload or submit messages.
 function recipientSearch(action,request,doc=document,win=window){
   const fail=(error,reason)=>reason?({ok:false,error,reason}):({ok:false,error});
-  if(!['inspect','open_search','set_query','candidates','details','inspect_match','open_match','open_recent'].includes(action)||
+  if(!['inspect','open_search','set_query','candidates','details','inspect_match','inspect_local_match','open_match','open_recent'].includes(action)||
     typeof request?.query!=='string'||!request.query.trim()||request.query.length>200||
     typeof request?.conversation!=='string'||!request.conversation.trim()||request.conversation.length>200||
     request.url!==win.location.href)return fail('search_context_not_verified');
@@ -103,14 +103,14 @@ function recipientSearch(action,request,doc=document,win=window){
   }
   const visibleExact=matches.filter(({row,title})=>vis(row)&&vis(title)).length;
   const heads=[...tab.querySelectorAll('.SearchConvoTab__sectionHeader')];
-  let local=matches;
+  let local=matches,localBoundary=containers.length===2;
   if(containers.length===2)local=matches.filter(({row})=>row.closest('.SearchConvoTab__resultsContainer')===containers[0]);
   else if(heads.length){
     const h=heads[0],titles=h.querySelectorAll('.SearchConvoTab__sectionHeaderText');
     if(heads.length!==1||!vis(h)||titles.length!==1||!vis(titles[0])||
        !['глобальный поиск','global search'].includes(norm(titles[0].textContent).toLowerCase())||
        rows.some(r=>r.contains(h)||h.contains(r)))local=[];
-    else local=matches.filter(({row})=>row.compareDocumentPosition(h)&4);
+    else {local=matches.filter(({row})=>row.compareDocumentPosition(h)&4);localBoundary=true;}
   }
   shape.push(local.map(item=>matches.indexOf(item)));
   const fingerprint=JSON.stringify(shape);
@@ -123,7 +123,7 @@ function recipientSearch(action,request,doc=document,win=window){
     h2=Math.imul(h2^c,2246822519)>>>0;
   }
   const signature=h1.toString(16).padStart(8,'0')+h2.toString(16).padStart(8,'0');
-  const observation={local_exact_count:local.length,signature,exact_count:matches.length,visible_exact_count:visibleExact,rendered_count:rows.length};
+  const observation={local_exact_count:local.length,local_boundary_verified:localBoundary,signature,exact_count:matches.length,visible_exact_count:visibleExact,rendered_count:rows.length};
   if(action==='candidates')return {ok:true,scope:'rendered_search_candidates_only',labels:labels.slice(0,25),...observation,complete:false,send_authorized:false};
   // The caller must supply the just-observed stable signature. No navigation
   // or details are accepted after a count, order, visibility or shape change.
@@ -209,14 +209,27 @@ function recipientSearch(action,request,doc=document,win=window){
   }
   // An ordinal is usable only for read-only investigation, never an identity
   // or send authorization. Count hidden matches and reject changed count.
-  const inspecting=action==='inspect_match';
+  const localInspection=action==='inspect_local_match';
+  const inspecting=action==='inspect_match'||localInspection;
+  const inspectionPool=localInspection?local:matches;
+  if(localInspection&&!localBoundary)return fail('local_boundary_not_verified');
+  if(localInspection&&/^\/im\/convo\//.test(u.pathname)){
+    const comps=all(doc,'.ConvoMain .ConvoMain__composer');
+    if(comps.length!==1)return fail('draft_state_not_verified');
+    const editors=all(comps[0],'[contenteditable="true"].ConvoComposer__input');
+    const files=[...comps[0].querySelectorAll('input[type=file]')];
+    if(editors.length!==1||!editors[0].isContentEditable||files.length!==1||files[0].files?.length!==0||
+       comps[0].querySelector('.ComposerAttaches__item,.ConvoMessageWithoutBubble__mediaAttachments,.ConvoComposer__attachment,.ComposerSelecting,[class*="Composer"][class*="Reply"],[class*="Composer"][class*="Forward"],[class*="Composer"][class*="EditMessage"]')||
+       editors[0].querySelector('[contenteditable="false"],img,textarea,input')||
+       editors[0].textContent!==''||!['','\n'].includes(editors[0].innerText))return fail('draft_state_not_verified');
+  }
   if(inspecting){
     if(!Number.isInteger(request.expected_count)||request.expected_count<1||request.expected_count>10||
-      matches.length!==request.expected_count||!Number.isInteger(request.candidate_index)||
-      request.candidate_index<0||request.candidate_index>=matches.length||
-      matches.some(({row,title})=>!vis(row)||!vis(title)))return fail('candidate_set_changed');
+      inspectionPool.length!==request.expected_count||!Number.isInteger(request.candidate_index)||
+      request.candidate_index<0||request.candidate_index>=inspectionPool.length||
+      inspectionPool.some(({row,title})=>!vis(row)||!vis(title)))return fail('candidate_set_changed');
   }else if(!recent&&matches.length!==1)return fail(matches.length?'ambiguous_recipient':'recipient_not_found');
-  const {row,title}=matches[inspecting?request.candidate_index:chosen];
+  const {row,title}=inspecting?inspectionPool[request.candidate_index]:matches[chosen];
   if(!vis(row)||!vis(title)||!inPane(row))return fail('recipient_not_visible');
   const opens=all(row,'.SearchResult__open').filter(e=>e.closest('.SearchResult')===row&&inPane(e));
   if(opens.length!==1)return fail('search_open_control_not_verified');

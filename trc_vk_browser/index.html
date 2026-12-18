@@ -2,13 +2,13 @@
 <html lang="ru">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>TRC VK Messenger — 0.1.35 Demo</title>
-<script src="control.js?v=0.1.35" defer></script>
+<title>TRC VK Messenger — 0.1.36 Demo</title>
+<script src="control.js?v=0.1.36" defer></script>
 <body>
   <main>
     <h1>TRC VK Messenger</h1>
-    <p id="release-version"><strong>Release 0.1.35 · DEMO</strong></p>
-    <p>Панель v0.1.35 · Проверка открытого диалога</p>
+    <p id="release-version"><strong>Release 0.1.36 · DEMO</strong></p>
+    <p>Панель v0.1.36 · Проверка открытого диалога</p>
     <p><a id="open-browser" href="vnc.html">Открыть Firefox</a></p>
     <button id="status" type="button">Проверить соединение с Firefox</button>
     <button id="diagnose" type="button">Диагностика элементов VK</button>
@@ -69,6 +69,8 @@
       <p><label>Номер строки <input name="candidate_number" type="number" required min="1" max="10"></label></p>
       <p><label>Число совпадений <input name="expected_count" type="number" required min="1" max="10"></label></p>
       <button type="submit">Открыть для проверки истории</button>
+      <button type="submit" value="local">Проверить только локальный диалог</button>
+      <p>Для локального режима укажите номер и количество только совпадений в разделе переписок, без глобального поиска.</p>
       <p>Номер строки не является VK ID и не разрешает отправку.</p>
     </form>
     <form id="contact-book">
@@ -118,4 +120,3 @@
   </main>
 </body>
 </html>
-
